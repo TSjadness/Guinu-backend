@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Controllers\Order;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Order\PlaceOrderRequest;
+use App\Services\Order\OrderService;
+use Illuminate\Http\JsonResponse;
+
+class PlaceOrderController extends Controller
+{
+    public function __invoke(PlaceOrderRequest $request): JsonResponse
+    {
+        $result = OrderService::placeOrder($request->validated(), $request->user());
+
+        $order = $result['order'];
+        $payment = $result['payment'];
+
+        $paymentData = [
+            'id' => $payment?->id,
+            'method' => $payment?->method?->value,
+            'status' => $payment?->status?->value,
+            'amountCents' => $payment?->amount_cents,
+            'installments' => $payment?->installments,
+        ];
+
+        if ($payment?->pix_code) {
+            $paymentData['pixCode'] = $payment->pix_code;
+            $paymentData['pixExpiresAt'] = $payment->pix_expires_at?->toISOString();
+        }
+
+        if ($payment?->card_last4) {
+            $paymentData['cardBrand'] = $payment->card_brand;
+            $paymentData['cardLast4'] = $payment->card_last4;
+            $paymentData['refusalReason'] = $payment->refusal_reason;
+        }
+
+        return response()->json(['data' => [
+            'orderId' => $order->id,
+            'orderNumber' => $order->number,
+            'status' => $order->status->value,
+            'totalCents' => $order->total_cents,
+            'payment' => $paymentData,
+            'duplicate' => $result['duplicate'],
+        ]], $result['duplicate'] ? 200 : 201);
+    }
+}

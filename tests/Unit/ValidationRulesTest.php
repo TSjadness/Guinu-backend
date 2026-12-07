@@ -121,13 +121,20 @@ class ValidationRulesTest extends TestCase
 
     public function test_supported_brands(): void
     {
-        foreach (['visa', 'mastercard', 'elo', 'amex', 'hipercard'] as $brand) {
-            $this->assertTrue($this->passes(new SupportedCardBrand, $brand));
+        $numbers = [
+            '4111111111111111',   // visa
+            '5500005555555559',   // mastercard
+            '6363680000000020',   // elo (636368 prefix)
+            '378282246310005',    // amex
+            '6062826786276634',   // hipercard
+        ];
+        foreach ($numbers as $number) {
+            $this->assertTrue($this->passes(new SupportedCardBrand, $number));
         }
     }
 
     public function test_unsupported_brand(): void
     {
-        $this->assertFalse($this->passes(new SupportedCardBrand, 'paypal'));
+        $this->assertFalse($this->passes(new SupportedCardBrand, '9000000000000000'));
     }
 }

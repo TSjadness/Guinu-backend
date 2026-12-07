@@ -48,6 +48,11 @@ class Customer extends Model
         return $this->hasMany(Address::class);
     }
 
+    public function wholesaleAccount(): HasOne
+    {
+        return $this->hasOne(WholesaleAccount::class);
+    }
+
     public function savedCart(): HasOne
     {
         return $this->hasOne(SavedCart::class);
@@ -65,6 +70,6 @@ class Customer extends Model
 
     public function favoriteProducts(): BelongsToMany
     {
-        return $this->belongsToMany(Product::class, 'customer_favorites')->withTimestamps();
+        return $this->belongsToMany(Product::class, 'customer_favorites');
     }
 }
