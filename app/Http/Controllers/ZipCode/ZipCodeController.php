@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 class ZipCodeController extends Controller
 {
+    /** Consultar endereço pelo CEP. */
     public function __invoke(string $cep): JsonResponse
     {
         $digits = preg_replace('/\D/', '', $cep);

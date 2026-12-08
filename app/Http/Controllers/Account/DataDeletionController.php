@@ -11,6 +11,7 @@ use Illuminate\Http\Response;
 
 class DataDeletionController extends Controller
 {
+    /** Solicitar exclusão de dados (LGPD). */
     public function store(DataDeletionRequest $request): JsonResponse
     {
         $customer = $request->user()->customer;
@@ -29,6 +30,7 @@ class DataDeletionController extends Controller
         ], 201);
     }
 
+    /** Cancelar solicitação de exclusão de dados. */
     public function destroy(Request $request): Response
     {
         $customer = $request->user()->customer;

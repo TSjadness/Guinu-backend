@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 
 class SavedCartController extends Controller
 {
+    /** Retornar carrinho salvo. */
     public function show(Request $request): JsonResponse
     {
         $customer = $request->user()->customer;
@@ -18,6 +19,7 @@ class SavedCartController extends Controller
         return response()->json(['data' => $this->cartToArray($cart)]);
     }
 
+    /** Atualizar carrinho salvo. */
     public function update(Request $request): JsonResponse
     {
         $request->validate([
@@ -53,6 +55,7 @@ class SavedCartController extends Controller
         return response()->json(['data' => $this->cartToArray($cart)]);
     }
 
+    /** Mesclar carrinho local com o carrinho salvo. */
     public function merge(Request $request): JsonResponse
     {
         $request->validate([

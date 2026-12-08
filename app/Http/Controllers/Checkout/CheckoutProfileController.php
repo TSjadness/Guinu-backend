@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class CheckoutProfileController extends Controller
 {
+    /** Retornar dados do perfil para preenchimento do checkout. */
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();

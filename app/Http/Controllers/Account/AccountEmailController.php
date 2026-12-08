@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 
 class AccountEmailController extends Controller
 {
+    /** Listar e-mails transacionais do cliente. */
     public function index(Request $request): JsonResponse
     {
         $customerId = $request->user()->customer->id;
@@ -26,6 +27,7 @@ class AccountEmailController extends Controller
         ]);
     }
 
+    /** Marcar e-mail como lido. */
     public function markRead(Request $request, string $id): JsonResponse
     {
         $customerId = $request->user()->customer->id;

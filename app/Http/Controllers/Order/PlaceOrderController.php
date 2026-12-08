@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 
 class PlaceOrderController extends Controller
 {
+    /** Criar novo pedido. */
     public function __invoke(PlaceOrderRequest $request): JsonResponse
     {
         $result = OrderService::placeOrder($request->validated(), $request->user());

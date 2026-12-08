@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 class RegisterController extends Controller
 {
+    /** Registrar novo cliente. */
     public function __invoke(RegisterRequest $request): JsonResponse
     {
         $data = $request->validated();

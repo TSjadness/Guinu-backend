@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 
 class ProductShowController extends Controller
 {
+    /** Exibir detalhes de um produto pelo slug. */
     public function __invoke(string $slug): JsonResponse
     {
         $product = Product::visible()

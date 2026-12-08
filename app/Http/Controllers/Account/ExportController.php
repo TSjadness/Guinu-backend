@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class ExportController extends Controller
 {
+    /** Exportar dados pessoais do cliente (LGPD). */
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();

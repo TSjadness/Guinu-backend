@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 class AddressController extends Controller
 {
+    /** Listar endereços do cliente. */
     public function index(Request $request): JsonResponse
     {
         $addresses = $request->user()->customer->addresses()->orderByDesc('is_default')->orderBy('created_at')->get();
@@ -22,6 +23,7 @@ class AddressController extends Controller
         return response()->json(['data' => AddressResource::collection($addresses)]);
     }
 
+    /** Cadastrar novo endereço. */
     public function store(StoreAddressRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -52,6 +54,7 @@ class AddressController extends Controller
         return response()->json(['data' => new AddressResource($address)], 201);
     }
 
+    /** Atualizar endereço. */
     public function update(UpdateAddressRequest $request, string $id): JsonResponse
     {
         $address = $this->findOwnAddress($request, $id);
@@ -81,6 +84,7 @@ class AddressController extends Controller
         return response()->json(['data' => new AddressResource($address->fresh())]);
     }
 
+    /** Definir endereço padrão. */
     public function setDefault(Request $request, string $id): JsonResponse
     {
         $address = $this->findOwnAddress($request, $id);
@@ -93,6 +97,7 @@ class AddressController extends Controller
         return response()->json(['data' => new AddressResource($address->fresh())]);
     }
 
+    /** Remover endereço. */
     public function destroy(Request $request, string $id): Response
     {
         $address = $this->findOwnAddress($request, $id);

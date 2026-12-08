@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class NewsletterController extends Controller
 {
+    /** Inscrever e-mail na newsletter. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate([

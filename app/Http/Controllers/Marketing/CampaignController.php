@@ -12,6 +12,7 @@ use Illuminate\Validation\Rule;
 
 class CampaignController extends Controller
 {
+    /** Listar campanhas ativas no momento. */
     public function live(): JsonResponse
     {
         $campaigns = Campaign::where('status', CampaignStatus::Active)
@@ -36,6 +37,7 @@ class CampaignController extends Controller
         return response()->json(['data' => $campaigns]);
     }
 
+    /** Registrar evento de interação em uma campanha. */
     public function trackEvent(string $id, Request $request): JsonResponse
     {
         $request->validate([

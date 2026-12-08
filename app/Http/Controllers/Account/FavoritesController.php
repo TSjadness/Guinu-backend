@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 
 class FavoritesController extends Controller
 {
+    /** Retornar favoritos do cliente. */
     public function show(Request $request): JsonResponse
     {
         $productIds = $request->user()->customer
@@ -18,6 +19,7 @@ class FavoritesController extends Controller
         return response()->json(['data' => ['productIds' => $productIds]]);
     }
 
+    /** Atualizar lista de favoritos. */
     public function update(Request $request): JsonResponse
     {
         $request->validate([
@@ -33,6 +35,7 @@ class FavoritesController extends Controller
         ]);
     }
 
+    /** Mesclar favoritos locais com os favoritos salvos. */
     public function merge(Request $request): JsonResponse
     {
         $request->validate([

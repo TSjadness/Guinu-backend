@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class QuoteController extends Controller
 {
+    /** Cotar frete para uma lista de itens e CEP de destino. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate([

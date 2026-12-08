@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 
 class NavigationController extends Controller
 {
+    /** Retornar menus e navegação do site. */
     public function __invoke(): JsonResponse
     {
         $payments = SettingsService::payments();

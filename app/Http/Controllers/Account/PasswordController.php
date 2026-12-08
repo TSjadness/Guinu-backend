@@ -9,6 +9,7 @@ use Illuminate\Http\Response;
 
 class PasswordController extends Controller
 {
+    /** Alterar senha do cliente autenticado. */
     public function __invoke(ChangePasswordRequest $request): Response
     {
         $user = $request->user();

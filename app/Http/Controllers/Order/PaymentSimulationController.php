@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
 
 class PaymentSimulationController extends Controller
 {
+    /** Simular confirmação de pagamento (ambiente de desenvolvimento). */
     public function __invoke(string $id, Request $request): JsonResponse
     {
         if (! app()->isLocal() && ! app()->environment('staging', 'homolog')) {

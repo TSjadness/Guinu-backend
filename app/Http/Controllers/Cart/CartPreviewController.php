@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 
 class CartPreviewController extends Controller
 {
+    /** Calcular preview de preços, frete e descontos sem criar pedido. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate([

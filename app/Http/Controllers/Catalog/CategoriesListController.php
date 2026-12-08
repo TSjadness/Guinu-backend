@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 class CategoriesListController extends Controller
 {
+    /** Listar categorias ativas com subcategorias. */
     public function __invoke(): JsonResponse
     {
         $categories = Category::active()

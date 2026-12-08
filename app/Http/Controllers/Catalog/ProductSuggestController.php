@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class ProductSuggestController extends Controller
 {
+    /** Sugestões rápidas de produtos para busca. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate(['q' => ['required', 'string', 'max:80']]);

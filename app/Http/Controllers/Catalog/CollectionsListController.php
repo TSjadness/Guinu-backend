@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 class CollectionsListController extends Controller
 {
+    /** Listar coleções ativas. */
     public function __invoke(): JsonResponse
     {
         $collections = Collection::live()

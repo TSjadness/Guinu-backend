@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class MeController extends Controller
 {
+    /** Retornar dados do usuário autenticado. */
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();

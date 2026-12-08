@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 
 class HomeController extends Controller
 {
+    /** Retornar dados da home. */
     public function __invoke(): JsonResponse
     {
         $payments = SettingsService::payments();

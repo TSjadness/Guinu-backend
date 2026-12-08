@@ -17,6 +17,7 @@ class ContactController extends Controller
         'Outros',
     ];
 
+    /** Enviar formulário de contato. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate([

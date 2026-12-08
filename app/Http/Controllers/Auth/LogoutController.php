@@ -8,6 +8,7 @@ use Illuminate\Http\Response;
 
 class LogoutController extends Controller
 {
+    /** Encerrar sessão do cliente. */
     public function __invoke(Request $request): Response
     {
         $request->user()->currentAccessToken()->delete();

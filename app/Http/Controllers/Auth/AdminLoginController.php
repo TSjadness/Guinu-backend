@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 
 class AdminLoginController extends Controller
 {
+    /** Autenticar administrador e retornar token Bearer. */
     public function __invoke(LoginRequest $request): JsonResponse
     {
         $user = User::where('email', $request->email)->first();

@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 
 class CollectionProductsController extends Controller
 {
+    /** Listar produtos de uma coleção. */
     public function __invoke(string $slug, Request $request): JsonResponse
     {
         $collection = Collection::live()->where('slug', $slug)->firstOrFail();

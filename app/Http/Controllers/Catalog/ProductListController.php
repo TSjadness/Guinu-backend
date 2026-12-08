@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 
 class ProductListController extends Controller
 {
+    /** Listar produtos com filtros e paginação. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate([

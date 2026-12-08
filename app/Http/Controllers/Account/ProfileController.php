@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 
 class ProfileController extends Controller
 {
+    /** Retornar perfil do cliente autenticado. */
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -18,6 +19,7 @@ class ProfileController extends Controller
         return response()->json(['data' => new AuthUserResource($user)]);
     }
 
+    /** Atualizar perfil do cliente. */
     public function update(UpdateProfileRequest $request): JsonResponse
     {
         $data = $request->validated();

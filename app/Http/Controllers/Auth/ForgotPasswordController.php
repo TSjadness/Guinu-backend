@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 
 class ForgotPasswordController extends Controller
 {
+    /** Enviar e-mail de redefinição de senha. */
     public function __invoke(ForgotPasswordRequest $request): JsonResponse
     {
         $user = User::where('email', $request->email)->first();

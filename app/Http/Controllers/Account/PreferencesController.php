@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 class PreferencesController extends Controller
 {
+    /** Atualizar preferências do cliente. */
     public function __invoke(UpdatePreferencesRequest $request): JsonResponse
     {
         $user = $request->user();

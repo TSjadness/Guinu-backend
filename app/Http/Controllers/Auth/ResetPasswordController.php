@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 
 class ResetPasswordController extends Controller
 {
+    /** Redefinir senha via token. */
     public function __invoke(ResetPasswordRequest $request): JsonResponse
     {
         $record = DB::table('password_reset_tokens')

@@ -7,9 +7,11 @@ use App\Models\Order;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class OrderReceiptController extends Controller
 {
+    /** Retornar recibo do pedido. */
     public function __invoke(string $id, Request $request): JsonResponse
     {
         $order = Order::with([
@@ -20,6 +22,21 @@ class OrderReceiptController extends Controller
 
         if (! $order) {
             abort(404, 'Pedido não encontrado.');
+        }
+
+        $user = Auth::guard('sanctum')->user();
+
+        if ($user) {
+            if ($order->customer_id !== $user->customer_id) {
+                abort(403, 'Acesso negado.');
+            }
+        } else {
+            $request->validate(['email' => ['required', 'email']]);
+            $email = strtolower(trim($request->input('email')));
+
+            if (strtolower((string) $order->customer_email) !== $email) {
+                abort(403, 'E-mail não corresponde ao pedido.');
+            }
         }
 
         $items = $order->items->map(fn ($item) => [

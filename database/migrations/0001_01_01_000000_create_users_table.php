@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('role')->index();
             $table->string('password');
             $table->string('status')->default('active');
-            $table->json('permissions')->default('{}');
+            $table->json('permissions')->nullable();
             $table->uuid('customer_id')->nullable()->index();
             $table->string('phone', 20)->nullable();
             $table->text('avatar')->nullable();

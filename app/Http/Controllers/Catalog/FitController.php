@@ -10,6 +10,7 @@ use Illuminate\Validation\Rule;
 
 class FitController extends Controller
 {
+    /** Verificar adequação de tamanho para o cliente. */
     public function __invoke(string $slug, Request $request): JsonResponse
     {
         Product::visible()->where('slug', $slug)->firstOrFail();

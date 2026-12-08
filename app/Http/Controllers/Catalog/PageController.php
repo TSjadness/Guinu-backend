@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 
 class PageController extends Controller
 {
+    /** Exibir página institucional pelo slug. */
     public function __invoke(string $slug): JsonResponse
     {
         $page = InstitutionalPage::where('slug', $slug)

@@ -5,10 +5,38 @@ use App\Http\Controllers\Account\AddressController;
 use App\Http\Controllers\Account\DataDeletionController;
 use App\Http\Controllers\Account\ExportController;
 use App\Http\Controllers\Account\FavoritesController;
+use App\Http\Controllers\Account\OrdersController;
 use App\Http\Controllers\Account\PasswordController;
 use App\Http\Controllers\Account\PreferencesController;
 use App\Http\Controllers\Account\ProfileController;
+use App\Http\Controllers\Account\ReturnsController;
+use App\Http\Controllers\Account\ReviewsController;
 use App\Http\Controllers\Account\SavedCartController;
+use App\Http\Controllers\Admin\AdminReturnController;
+use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\CampaignController as AdminCampaignController;
+use App\Http\Controllers\Admin\CatalogOptionsController;
+use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CollectionController;
+use App\Http\Controllers\Admin\ContentController;
+use App\Http\Controllers\Admin\CouponController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DeliveryController;
+use App\Http\Controllers\Admin\ExpenseController;
+use App\Http\Controllers\Admin\FinanceController;
+use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\InvoiceController;
+use App\Http\Controllers\Admin\MediaController;
+use App\Http\Controllers\Admin\NavCountsController;
+use App\Http\Controllers\Admin\NotificationController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Admin\PolicyController;
+use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\ReviewAdminController;
+use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\SizeTableController;
+use App\Http\Controllers\Admin\StoreDestinationController;
+use App\Http\Controllers\Admin\UploadController;
 use App\Http\Controllers\Auth\AdminLoginController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
@@ -44,31 +72,35 @@ use Illuminate\Support\Facades\Route;
 Route::get('/ping', fn () => ['status' => 'ok']);
 
 // ---- Catalog — public ----
-Route::get('/home', HomeController::class);
-Route::get('/navigation', NavigationController::class);
+Route::middleware('throttle:120,1')->group(function (): void {
+    Route::get('/home', HomeController::class);
+    Route::get('/navigation', NavigationController::class);
 
-Route::get('/products/suggest', ProductSuggestController::class);
-Route::get('/products/{slug}', ProductShowController::class)->where('slug', '[a-z0-9-]+');
-Route::get('/products', ProductListController::class);
+    Route::get('/products/suggest', ProductSuggestController::class);
+    Route::get('/products/{slug}', ProductShowController::class)->where('slug', '[a-z0-9-]+');
+    Route::get('/products', ProductListController::class);
 
-Route::get('/categories/{slug}/products', CategoryProductsController::class)->where('slug', '[a-z0-9-]+');
-Route::get('/collections/{slug}/products', CollectionProductsController::class)->where('slug', '[a-z0-9-]+');
-Route::get('/categories', CategoriesListController::class);
-Route::get('/collections', CollectionsListController::class);
+    Route::get('/categories/{slug}/products', CategoryProductsController::class)->where('slug', '[a-z0-9-]+');
+    Route::get('/collections/{slug}/products', CollectionProductsController::class)->where('slug', '[a-z0-9-]+');
+    Route::get('/categories', CategoriesListController::class);
+    Route::get('/collections', CollectionsListController::class);
 
-Route::get('/pages/{slug}', PageController::class)->where('slug', '[a-z0-9-]+');
+    Route::get('/pages/{slug}', PageController::class)->where('slug', '[a-z0-9-]+');
+});
 
-Route::post('/products/{slug}/fit', FitController::class)->where('slug', '[a-z0-9-]+');
+Route::post('/products/{slug}/fit', FitController::class)
+    ->where('slug', '[a-z0-9-]+')
+    ->middleware('throttle:30,1');
 
 // ---- Campaigns & Marketing — public ----
-Route::get('/campaigns/live', [CampaignController::class, 'live']);
-Route::post('/campaigns/{id}/events', [CampaignController::class, 'trackEvent']);
-Route::post('/newsletter', NewsletterController::class);
-Route::post('/contact', ContactController::class);
+Route::get('/campaigns/live', [CampaignController::class, 'live'])->middleware('throttle:60,1');
+Route::post('/campaigns/{id}/events', [CampaignController::class, 'trackEvent'])->middleware('throttle:60,1');
+Route::post('/newsletter', NewsletterController::class)->middleware('throttle:5,1');
+Route::post('/contact', ContactController::class)->middleware('throttle:3,1');
 
 // ---- Shipping & ZIP — public ----
-Route::post('/shipping/quote', QuoteController::class);
-Route::get('/zip-codes/{cep}', ZipCodeController::class);
+Route::post('/shipping/quote', QuoteController::class)->middleware('throttle:30,1');
+Route::get('/zip-codes/{cep}', ZipCodeController::class)->middleware('throttle:60,1');
 
 // Auth — public
 Route::prefix('auth')->group(function (): void {
@@ -83,14 +115,14 @@ Route::prefix('admin/auth')->group(function (): void {
 });
 
 // Cart & Orders — public (guest checkout allowed)
-Route::post('/cart/preview', CartPreviewController::class);
+Route::post('/cart/preview', CartPreviewController::class)->middleware('throttle:30,1');
 Route::post('/orders', PlaceOrderController::class)->middleware('throttle:10,1');
-Route::get('/orders/{id}/receipt', OrderReceiptController::class);
-Route::post('/orders/{id}/cancel', OrderCancelController::class);
+Route::get('/orders/{id}/receipt', OrderReceiptController::class)->middleware('throttle:30,1');
+Route::post('/orders/{id}/cancel', OrderCancelController::class)->middleware('throttle:10,1');
 Route::post('/orders/{id}/payment-simulation', PaymentSimulationController::class);
 
 // Checkout — public
-Route::get('/checkout/email-has-account', EmailHasAccountController::class);
+Route::get('/checkout/email-has-account', EmailHasAccountController::class)->middleware('throttle:10,1');
 
 // Auth — authenticated
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -129,8 +161,175 @@ Route::middleware('auth:sanctum')->group(function (): void {
         // Emails (preview only)
         Route::get('/emails', [AccountEmailController::class, 'index']);
         Route::patch('/emails/{id}/read', [AccountEmailController::class, 'markRead']);
+
+        // Orders
+        Route::get('/orders', [OrdersController::class, 'index']);
+        Route::get('/orders/{id}', [OrdersController::class, 'show']);
+
+        // Returns
+        Route::get('/returns', [ReturnsController::class, 'index']);
+        Route::post('/returns', [ReturnsController::class, 'store']);
+        Route::post('/returns/{id}/messages', [ReturnsController::class, 'addMessage']);
+
+        // Reviews
+        Route::get('/reviews', [ReviewsController::class, 'index']);
+        Route::post('/reviews', [ReviewsController::class, 'store']);
     });
 
     // Checkout
     Route::get('/checkout/profile', CheckoutProfileController::class);
+});
+
+// Admin panel — requires auth + admin/staff role
+Route::middleware(['auth:sanctum', 'admin.role'])->prefix('admin')->group(function (): void {
+    // Nav counts (no specific permission)
+    Route::get('/nav-counts', NavCountsController::class);
+
+    // Dashboard
+    Route::get('/dashboard', DashboardController::class);
+
+    // Orders
+    Route::get('/orders', [AdminOrderController::class, 'index']);
+    Route::get('/orders/{id}', [AdminOrderController::class, 'show']);
+    Route::post('/orders/{id}/notes', [AdminOrderController::class, 'addNote']);
+    Route::post('/orders/{id}/status', [AdminOrderController::class, 'changeStatus']);
+    Route::post('/orders/{id}/confirm-payment', [AdminOrderController::class, 'confirmPayment']);
+    Route::get('/orders/{id}/invoice-draft', [InvoiceController::class, 'draft']);
+    Route::post('/orders/{id}/invoice', [InvoiceController::class, 'issue']);
+
+    // Deliveries & Shipments
+    Route::get('/deliveries', [DeliveryController::class, 'index']);
+    Route::post('/deliveries/ship', [DeliveryController::class, 'ship']);
+    Route::post('/shipments/{id}/advance', [ShipmentController::class, 'advance']);
+    Route::patch('/shipments/{id}', [ShipmentController::class, 'update']);
+
+    // Returns
+    Route::get('/returns', [AdminReturnController::class, 'index']);
+    Route::get('/returns/{id}', [AdminReturnController::class, 'show']);
+    Route::post('/returns/{id}/approve', [AdminReturnController::class, 'approve']);
+    Route::post('/returns/{id}/reject', [AdminReturnController::class, 'reject']);
+    Route::post('/returns/{id}/receive', [AdminReturnController::class, 'receive']);
+    Route::post('/returns/{id}/complete', [AdminReturnController::class, 'complete']);
+    Route::post('/returns/{id}/messages', [AdminReturnController::class, 'sendMessage']);
+    Route::post('/returns/{id}/replacement', [AdminReturnController::class, 'createReplacement']);
+
+    // Invoices
+    Route::get('/invoices', [InvoiceController::class, 'index']);
+    Route::get('/invoices/{id}', [InvoiceController::class, 'show']);
+    Route::patch('/invoices/{id}', [InvoiceController::class, 'updateNotes']);
+    Route::post('/invoices/{id}/cancel', [InvoiceController::class, 'cancel']);
+
+    // Inventory
+    Route::get('/inventory', [InventoryController::class, 'index']);
+    Route::post('/inventory', [InventoryController::class, 'store']);
+    Route::get('/inventory/{variantId}/movements', [InventoryController::class, 'movements']);
+    Route::post('/inventory/adjust', [InventoryController::class, 'adjust']);
+    Route::patch('/inventory/{variantId}', [InventoryController::class, 'update']);
+    Route::delete('/inventory/{variantId}', [InventoryController::class, 'destroy']);
+
+    // Finance
+    Route::get('/finance', [FinanceController::class, 'index']);
+    Route::get('/finance/export', [FinanceController::class, 'export']);
+    Route::get('/expenses', [ExpenseController::class, 'index']);
+    Route::post('/expenses', [ExpenseController::class, 'store']);
+    Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
+    Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
+
+    // Notifications
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+
+    // --- Phase 7: Catalog & Content ---
+
+    // Products
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::post('/products', [ProductController::class, 'store']);
+    Route::get('/catalog/options', CatalogOptionsController::class);
+    Route::get('/products/{id}', [ProductController::class, 'show']);
+    Route::put('/products/{id}', [ProductController::class, 'update']);
+    Route::patch('/products/{id}/status', [ProductController::class, 'setStatus']);
+    Route::post('/products/{id}/duplicate', [ProductController::class, 'duplicate']);
+    Route::delete('/products/{id}', [ProductController::class, 'destroy']);
+
+    // Categories
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::get('/categories/{id}', [CategoryController::class, 'show']);
+    Route::put('/categories/{id}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
+    Route::put('/categories/{id}/subcategories', [CategoryController::class, 'applySubcategories']);
+
+    // Collections
+    Route::get('/collections', [CollectionController::class, 'index']);
+    Route::post('/collections', [CollectionController::class, 'store']);
+    Route::get('/collections/product-options', [CollectionController::class, 'productOptions']);
+    Route::get('/collections/{id}', [CollectionController::class, 'show']);
+    Route::put('/collections/{id}', [CollectionController::class, 'update']);
+    Route::delete('/collections/{id}', [CollectionController::class, 'destroy']);
+
+    // Size Tables
+    Route::get('/size-tables', [SizeTableController::class, 'index']);
+    Route::post('/size-tables', [SizeTableController::class, 'store']);
+    Route::get('/size-tables/{id}', [SizeTableController::class, 'show']);
+    Route::put('/size-tables/{id}', [SizeTableController::class, 'update']);
+    Route::patch('/size-tables/{id}/status', [SizeTableController::class, 'setStatus']);
+    Route::post('/size-tables/{id}/duplicate', [SizeTableController::class, 'duplicate']);
+    Route::delete('/size-tables/{id}', [SizeTableController::class, 'destroy']);
+
+    // Coupons
+    Route::get('/coupons/scope-options', [CouponController::class, 'scopeOptions']);
+    Route::get('/coupons', [CouponController::class, 'index']);
+    Route::post('/coupons', [CouponController::class, 'store']);
+    Route::get('/coupons/{id}', [CouponController::class, 'show']);
+    Route::put('/coupons/{id}', [CouponController::class, 'update']);
+    Route::patch('/coupons/{id}/status', [CouponController::class, 'setStatus']);
+    Route::delete('/coupons/{id}', [CouponController::class, 'destroy']);
+
+    // Banners
+    Route::get('/banners', [BannerController::class, 'index']);
+    Route::post('/banners', [BannerController::class, 'store']);
+    Route::get('/banners/{id}', [BannerController::class, 'show']);
+    Route::put('/banners/{id}', [BannerController::class, 'update']);
+    Route::patch('/banners/{id}/status', [BannerController::class, 'setStatus']);
+    Route::post('/banners/{id}/move', [BannerController::class, 'move']);
+    Route::delete('/banners/{id}', [BannerController::class, 'destroy']);
+
+    // Campaigns
+    Route::get('/campaigns/link-targets', [AdminCampaignController::class, 'linkTargets']);
+    Route::get('/campaigns', [AdminCampaignController::class, 'index']);
+    Route::post('/campaigns', [AdminCampaignController::class, 'store']);
+    Route::get('/campaigns/{id}', [AdminCampaignController::class, 'show']);
+    Route::put('/campaigns/{id}', [AdminCampaignController::class, 'update']);
+    Route::patch('/campaigns/{id}/status', [AdminCampaignController::class, 'setStatus']);
+    Route::post('/campaigns/{id}/duplicate', [AdminCampaignController::class, 'duplicate']);
+    Route::delete('/campaigns/{id}', [AdminCampaignController::class, 'destroy']);
+
+    // Content & Policies
+    Route::get('/content', [ContentController::class, 'index']);
+    Route::put('/content/pages/{slug}', [ContentController::class, 'updatePage'])->where('slug', '[a-z0-9-]+');
+    Route::put('/content/announcements', [ContentController::class, 'updateAnnouncements']);
+    Route::put('/content/benefits', [ContentController::class, 'updateBenefits']);
+    Route::put('/content/home-sections', [ContentController::class, 'updateHomeSections']);
+    Route::put('/content/brand-blocks', [ContentController::class, 'updateBrandBlocks']);
+
+    Route::get('/policies', [PolicyController::class, 'index']);
+    Route::get('/policies/{key}', [PolicyController::class, 'show'])->where('key', '[a-z0-9-]+');
+    Route::put('/policies/{key}/draft', [PolicyController::class, 'saveDraft'])->where('key', '[a-z0-9-]+');
+    Route::post('/policies/{key}/publish', [PolicyController::class, 'publish'])->where('key', '[a-z0-9-]+');
+    Route::post('/policies/{key}/unpublish', [PolicyController::class, 'unpublish'])->where('key', '[a-z0-9-]+');
+    Route::delete('/policies/{key}', [PolicyController::class, 'destroy'])->where('key', '[a-z0-9-]+');
+
+    // Reviews moderation
+    Route::get('/reviews', [ReviewAdminController::class, 'index']);
+    Route::patch('/reviews/{id}/status', [ReviewAdminController::class, 'setStatus']);
+    Route::post('/reviews/{id}/reply', [ReviewAdminController::class, 'reply']);
+
+    // Uploads & Media
+    Route::post('/uploads', UploadController::class);
+    Route::get('/media', MediaController::class);
+
+    // Store destinations (for banner link selector)
+    Route::get('/store-destinations', StoreDestinationController::class);
 });

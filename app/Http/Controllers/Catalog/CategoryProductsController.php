@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 
 class CategoryProductsController extends Controller
 {
+    /** Listar produtos de uma categoria. */
     public function __invoke(string $slug, Request $request): JsonResponse
     {
         $category = Category::active()->where('slug', $slug)->firstOrFail();

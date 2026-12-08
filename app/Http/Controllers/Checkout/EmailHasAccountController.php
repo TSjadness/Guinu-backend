@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 class EmailHasAccountController extends Controller
 {
+    /** Verificar se um e-mail já tem conta cadastrada. */
     public function __invoke(Request $request): JsonResponse
     {
         $request->validate([
