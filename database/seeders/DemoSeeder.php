@@ -39,7 +39,7 @@ class DemoSeeder extends Seeder
     public function run(): void
     {
         $this->seedStaffUser();
-        [$user, $customer] = $this->seedDemoCustomer();
+        $customer = $this->seedDemoCustomer();
         $this->seedProducts();
         $this->seedCoupons();
         $deliveredOrder = $this->seedOrders($customer);
@@ -50,6 +50,18 @@ class DemoSeeder extends Seeder
 
     private function seedStaffUser(): void
     {
+        User::firstOrCreate(
+            ['email' => 'admin@guinu.demo'],
+            [
+                'name' => 'Administrador GUINU',
+                'role' => Role::Admin->value,
+                'password' => Hash::make('Guinu@123'),
+                'status' => 'active',
+                'permissions' => json_encode([]),
+                'is_demo' => false,
+            ]
+        );
+
         User::firstOrCreate(
             ['email' => 'staff@guinu.demo'],
             [
@@ -63,41 +75,24 @@ class DemoSeeder extends Seeder
         );
     }
 
-    /** @return array{0: User, 1: Customer} */
-    private function seedDemoCustomer(): array
+    private function seedDemoCustomer(): Customer
     {
-        $user = User::firstOrCreate(
-            ['email' => 'cliente@guinu.demo'],
-            [
-                'name' => 'João Silva Demo',
-                'role' => Role::Customer->value,
-                'password' => Hash::make('password'),
-                'status' => 'active',
-                'permissions' => json_encode([]),
-                'email_verified_at' => now(),
-                'is_demo' => true,
-            ]
-        );
-
         $customer = Customer::firstOrCreate(
             ['email' => 'cliente@guinu.demo'],
             [
-                'user_id' => $user->id,
                 'type' => 'consumer',
                 'name' => 'João Silva Demo',
+                'password' => Hash::make('password'),
                 'cpf' => '12345678901',
                 'phone' => '11987654321',
                 'birth_date' => '1990-05-15',
                 'status' => 'active',
                 'marketing_opt_in' => true,
                 'terms_accepted_at' => now(),
+                'email_verified_at' => now(),
                 'is_demo' => true,
             ]
         );
-
-        if (! $user->customer_id) {
-            $user->update(['customer_id' => $customer->id]);
-        }
 
         Address::firstOrCreate(
             ['customer_id' => $customer->id, 'label' => 'Casa'],
@@ -129,7 +124,7 @@ class DemoSeeder extends Seeder
             ]
         );
 
-        return [$user, $customer];
+        return $customer;
     }
 
     private function seedProducts(): void

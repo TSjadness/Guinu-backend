@@ -163,13 +163,13 @@ class DashboardService
     {
         $rows = InventoryItem::with(['variant.product'])
             ->whereRaw('on_hand - reserved <= min_stock')
-            ->where('active', true)
+            ->whereHas('variant', fn ($q) => $q->where('active', true))
             ->orderByRaw('on_hand - reserved ASC')
             ->limit(20)
             ->get();
 
         return [
-            'total' => InventoryItem::whereRaw('on_hand - reserved <= min_stock')->where('active', true)->count(),
+            'total' => InventoryItem::whereRaw('on_hand - reserved <= min_stock')->whereHas('variant', fn ($q) => $q->where('active', true))->count(),
             'rows' => $rows->map(fn ($inv) => [
                 'variantId' => $inv->variant_id,
                 'sku' => $inv->sku,

@@ -18,7 +18,7 @@ class AddressController extends Controller
     /** Listar endereços do cliente. */
     public function index(Request $request): JsonResponse
     {
-        $addresses = $request->user()->customer->addresses()->orderByDesc('is_default')->orderBy('created_at')->get();
+        $addresses = $request->user()->addresses()->orderByDesc('is_default')->orderBy('created_at')->get();
 
         return response()->json(['data' => AddressResource::collection($addresses)]);
     }
@@ -27,7 +27,7 @@ class AddressController extends Controller
     public function store(StoreAddressRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         $address = DB::transaction(function () use ($data, $customer) {
             $isFirst = $customer->addresses()->count() === 0;
@@ -64,7 +64,7 @@ class AddressController extends Controller
             $isDefault = $data['isDefault'] ?? $address->is_default;
 
             if ($isDefault && ! $address->is_default) {
-                $request->user()->customer->addresses()->update(['is_default' => false]);
+                $request->user()->addresses()->update(['is_default' => false]);
             }
 
             $address->update([
@@ -90,7 +90,7 @@ class AddressController extends Controller
         $address = $this->findOwnAddress($request, $id);
 
         DB::transaction(function () use ($address, $request) {
-            $request->user()->customer->addresses()->update(['is_default' => false]);
+            $request->user()->addresses()->update(['is_default' => false]);
             $address->update(['is_default' => true]);
         });
 
@@ -108,7 +108,7 @@ class AddressController extends Controller
 
     private function findOwnAddress(Request $request, string $id): Address
     {
-        $address = $request->user()->customer->addresses()->find($id);
+        $address = $request->user()->addresses()->find($id);
 
         if (! $address) {
             throw DomainException::notFound('Endereço não encontrado.');

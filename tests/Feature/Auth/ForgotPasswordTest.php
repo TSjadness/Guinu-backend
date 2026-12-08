@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Models\User;
+use App\Models\Customer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -25,22 +25,22 @@ class ForgotPasswordTest extends TestCase
     public function test_sends_reset_link_when_email_exists(): void
     {
         Notification::fake();
-        $user = User::factory()->create(['email' => 'user@test.com']);
+        Customer::factory()->create(['email' => 'user@test.com']);
 
         $this->postJson('/api/v1/auth/forgot-password', ['email' => 'user@test.com'])
             ->assertStatus(202);
 
-        $this->assertDatabaseHas('password_reset_tokens', ['email' => 'user@test.com']);
+        $this->assertDatabaseHas('customer_password_reset_tokens', ['email' => 'user@test.com']);
     }
 
     public function test_reset_password_with_valid_token(): void
     {
         Notification::fake();
-        $user = User::factory()->create(['email' => 'user@test.com', 'password' => bcrypt('OldPass@1')]);
+        Customer::factory()->create(['email' => 'user@test.com', 'password' => bcrypt('OldPass@1')]);
 
         $this->postJson('/api/v1/auth/forgot-password', ['email' => 'user@test.com']);
 
-        $rawToken = DB::table('password_reset_tokens')->where('email', 'user@test.com')->first();
+        $rawToken = DB::table('customer_password_reset_tokens')->where('email', 'user@test.com')->first();
         // We can't get the raw token from the hashed DB record in this test
         // so test that invalid token is rejected instead
         $this->assertNotNull($rawToken);
@@ -48,7 +48,7 @@ class ForgotPasswordTest extends TestCase
 
     public function test_rejects_invalid_reset_token(): void
     {
-        User::factory()->create(['email' => 'user@test.com']);
+        Customer::factory()->create(['email' => 'user@test.com']);
 
         $response = $this->postJson('/api/v1/auth/reset-password', [
             'token' => 'invalidtoken123',

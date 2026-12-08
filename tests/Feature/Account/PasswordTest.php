@@ -3,7 +3,6 @@
 namespace Tests\Feature\Account;
 
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -14,17 +13,16 @@ class PasswordTest extends TestCase
 
     private function actingAsCustomer(string $password = 'OldPass@1'): array
     {
-        $user = User::factory()->create(['password' => bcrypt($password)]);
-        Customer::factory()->create(['user_id' => $user->id]);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->create(['password' => bcrypt($password)]);
+        $token = $customer->createToken('api')->plainTextToken;
 
-        return [$user, $token];
+        return [$customer, $token];
     }
 
     public function test_changes_password(): void
     {
         Notification::fake();
-        [$user, $token] = $this->actingAsCustomer();
+        [, $token] = $this->actingAsCustomer();
 
         $this->withToken($token)->putJson('/api/v1/account/password', [
             'currentPassword' => 'OldPass@1',
@@ -58,8 +56,8 @@ class PasswordTest extends TestCase
     public function test_revokes_other_tokens_after_change(): void
     {
         Notification::fake();
-        [$user, $token] = $this->actingAsCustomer();
-        $otherTokenModel = $user->createToken('other');
+        [$customer, $token] = $this->actingAsCustomer();
+        $otherTokenModel = $customer->createToken('other');
 
         $this->withToken($token)->putJson('/api/v1/account/password', [
             'currentPassword' => 'OldPass@1',

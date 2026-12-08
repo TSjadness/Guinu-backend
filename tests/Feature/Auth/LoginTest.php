@@ -11,15 +11,12 @@ class LoginTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function createCustomer(): User
+    private function createCustomer(): Customer
     {
-        $user = User::factory()->create([
+        return Customer::factory()->create([
             'email' => 'cliente@test.com',
             'password' => bcrypt('Senha@1234'),
         ]);
-        Customer::factory()->create(['user_id' => $user->id]);
-
-        return $user;
     }
 
     public function test_customer_can_login(): void
@@ -33,7 +30,7 @@ class LoginTest extends TestCase
 
         $response->assertOk()
             ->assertJsonStructure([
-                'data' => ['token', 'tokenType', 'expiresAt', 'user' => ['id', 'role']],
+                'data' => ['token', 'tokenType', 'expiresAt', 'user' => ['id', 'type']],
             ]);
     }
 
@@ -62,12 +59,11 @@ class LoginTest extends TestCase
 
     public function test_rejects_inactive_account(): void
     {
-        $user = User::factory()->create([
+        Customer::factory()->create([
             'email' => 'inactive@test.com',
             'password' => bcrypt('Senha@1234'),
             'status' => 'inactive',
         ]);
-        Customer::factory()->create(['user_id' => $user->id]);
 
         $response = $this->postJson('/api/v1/auth/login', [
             'email' => 'inactive@test.com',
@@ -80,6 +76,8 @@ class LoginTest extends TestCase
 
     public function test_admin_login_blocks_customers(): void
     {
+        // A customer account does not exist in the admin (users) table at all,
+        // so the admin login simply rejects it as unknown credentials.
         $this->createCustomer();
 
         $response = $this->postJson('/api/v1/admin/auth/login', [
@@ -87,17 +85,16 @@ class LoginTest extends TestCase
             'password' => 'Senha@1234',
         ]);
 
-        $response->assertStatus(403)
-            ->assertJsonPath('message', 'Esta conta não tem acesso ao painel administrativo.');
+        $response->assertStatus(401)
+            ->assertJsonPath('message', 'E-mail ou senha incorretos.');
     }
 
     public function test_admin_can_login_to_admin_area(): void
     {
-        $admin = User::factory()->admin()->create([
+        User::factory()->admin()->create([
             'email' => 'admin@test.com',
             'password' => bcrypt('Admin@1234'),
         ]);
-        Customer::factory()->create(['user_id' => $admin->id]);
 
         $response = $this->postJson('/api/v1/admin/auth/login', [
             'email' => 'admin@test.com',

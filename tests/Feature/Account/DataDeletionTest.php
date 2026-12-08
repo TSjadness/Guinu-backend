@@ -3,7 +3,6 @@
 namespace Tests\Feature\Account;
 
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,11 +12,10 @@ class DataDeletionTest extends TestCase
 
     private function actingAsCustomer(string $password = 'Pass@1234'): array
     {
-        $user = User::factory()->create(['password' => bcrypt($password)]);
-        $customer = Customer::factory()->create(['user_id' => $user->id]);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->create(['password' => bcrypt($password)]);
+        $token = $customer->createToken('api')->plainTextToken;
 
-        return [$user, $customer, $token];
+        return [$customer, $customer, $token];
     }
 
     public function test_requests_data_deletion(): void

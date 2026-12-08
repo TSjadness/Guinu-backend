@@ -20,7 +20,7 @@ class UserFactory extends Factory
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'role' => Role::Customer->value,
+            'role' => Role::Admin->value,
             'status' => 'active',
             'permissions' => [],
             'email_verified_at' => now(),

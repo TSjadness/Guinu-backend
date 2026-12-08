@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ForgotPasswordRequest;
-use App\Models\User;
+use App\Models\Customer;
 use App\Notifications\Auth\PasswordResetNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -12,18 +12,18 @@ use Illuminate\Support\Str;
 
 class ForgotPasswordController extends Controller
 {
-    /** Enviar e-mail de redefinição de senha. */
+    /** Enviar e-mail de redefinição de senha ao cliente. */
     public function __invoke(ForgotPasswordRequest $request): JsonResponse
     {
-        $user = User::where('email', $request->email)->first();
+        $customer = Customer::where('email', $request->email)->first();
 
-        if ($user) {
+        if ($customer) {
             $token = Str::random(64);
-            DB::table('password_reset_tokens')->upsert(
-                ['email' => $user->email, 'token' => bcrypt($token), 'created_at' => now()],
+            DB::table('customer_password_reset_tokens')->upsert(
+                ['email' => $customer->email, 'token' => bcrypt($token), 'created_at' => now()],
                 ['email'],
             );
-            $user->notify(new PasswordResetNotification($token));
+            $customer->notify(new PasswordResetNotification($token));
         }
 
         // Always return 202 — never reveal if email exists

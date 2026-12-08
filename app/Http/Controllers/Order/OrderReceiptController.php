@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\Order;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -26,17 +27,8 @@ class OrderReceiptController extends Controller
 
         $user = Auth::guard('sanctum')->user();
 
-        if ($user) {
-            if ($order->customer_id !== $user->customer_id) {
-                abort(403, 'Acesso negado.');
-            }
-        } else {
-            $request->validate(['email' => ['required', 'email']]);
-            $email = strtolower(trim($request->input('email')));
-
-            if (strtolower((string) $order->customer_email) !== $email) {
-                abort(403, 'E-mail não corresponde ao pedido.');
-            }
+        if ($user instanceof Customer && $order->customer_id && $order->customer_id !== $user->id) {
+            abort(403, 'Acesso negado.');
         }
 
         $items = $order->items->map(fn ($item) => [

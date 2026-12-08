@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class AuditService
 {
@@ -15,6 +16,7 @@ class AuditService
         ?string $actorId = null,
     ): void {
         DB::table('audit_logs')->insert([
+            'id' => (string) Str::uuid(),
             'entity' => $entity,
             'entity_id' => $entityId,
             'action' => $action,

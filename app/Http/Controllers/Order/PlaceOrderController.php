@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Order\PlaceOrderRequest;
+use App\Models\Customer;
 use App\Services\Order\OrderService;
 use Illuminate\Http\JsonResponse;
 
@@ -12,7 +13,8 @@ class PlaceOrderController extends Controller
     /** Criar novo pedido. */
     public function __invoke(PlaceOrderRequest $request): JsonResponse
     {
-        $result = OrderService::placeOrder($request->validated(), $request->user());
+        $customer = $request->user() instanceof Customer ? $request->user() : null;
+        $result = OrderService::placeOrder($request->validated(), $customer);
 
         $order = $result['order'];
         $payment = $result['payment'];

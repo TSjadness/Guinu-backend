@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Enums\Role;
 use App\Exceptions\DomainException;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,7 +19,7 @@ class RequireAdminRole
             throw DomainException::unauthenticated();
         }
 
-        if (! in_array($user->role, [Role::Admin, Role::Staff], strict: true)) {
+        if (! $user instanceof User || ! in_array($user->role, [Role::Admin, Role::Staff], strict: true)) {
             throw DomainException::forbidden('Esta conta não tem acesso ao painel administrativo.');
         }
 

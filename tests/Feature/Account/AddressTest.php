@@ -3,7 +3,6 @@
 namespace Tests\Feature\Account;
 
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,11 +12,10 @@ class AddressTest extends TestCase
 
     private function actingAsCustomer(): array
     {
-        $user = User::factory()->create();
-        $customer = Customer::factory()->create(['user_id' => $user->id]);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->create();
+        $token = $customer->createToken('api')->plainTextToken;
 
-        return [$user, $customer, $token];
+        return [$customer, $customer, $token];
     }
 
     private function addressPayload(array $overrides = []): array
@@ -104,8 +102,7 @@ class AddressTest extends TestCase
     {
         [, , $token] = $this->actingAsCustomer();
 
-        $other = User::factory()->create();
-        $otherCustomer = Customer::factory()->create(['user_id' => $other->id]);
+        $otherCustomer = Customer::factory()->create();
         $otherAddr = $otherCustomer->addresses()->create(['label' => 'Casa', 'recipient' => 'O', 'zip_code' => '01310100', 'street' => 'R', 'number' => '1', 'district' => 'BV', 'city' => 'SP', 'state' => 'SP', 'is_default' => false]);
 
         $this->withToken($token)

@@ -60,7 +60,7 @@ class AdminCategoryService
         $newSlug = self::generateSlug($data['slug'] ?? '', $data['name'] ?? $category->name, $id);
 
         if ($newSlug !== $category->slug) {
-            self::saveSlugRedirect('category', $category->slug, $newSlug);
+            self::saveSlugRedirect('category', $category->slug, $category->id);
         }
 
         $before = ['name' => $category->name, 'slug' => $category->slug];
@@ -129,13 +129,13 @@ class AdminCategoryService
         return $slug;
     }
 
-    private static function saveSlugRedirect(string $entity, string $oldSlug, string $newSlug): void
+    private static function saveSlugRedirect(string $entity, string $oldSlug, string $targetId): void
     {
         if (! SlugRedirect::where('entity', $entity)->where('old_slug', $oldSlug)->exists()) {
             SlugRedirect::create([
                 'entity' => $entity,
                 'old_slug' => $oldSlug,
-                'new_slug' => $newSlug,
+                'target_id' => $targetId,
             ]);
         }
     }

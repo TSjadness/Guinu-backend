@@ -3,7 +3,6 @@
 namespace Tests\Feature\Account;
 
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,11 +12,15 @@ class ProfileTest extends TestCase
 
     private function actingAsCustomer(): array
     {
-        $user = User::factory()->create(['name' => 'Marina Costa', 'email' => 'marina@test.com']);
-        Customer::factory()->create(['user_id' => $user->id, 'cpf' => null, 'phone' => '11999999999']);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->create([
+            'name' => 'Marina Costa',
+            'email' => 'marina@test.com',
+            'cpf' => null,
+            'phone' => '11999999999',
+        ]);
+        $token = $customer->createToken('api')->plainTextToken;
 
-        return [$user, $token];
+        return [$customer, $token];
     }
 
     public function test_returns_profile(): void
@@ -73,9 +76,8 @@ class ProfileTest extends TestCase
 
     public function test_cannot_change_cpf_once_set(): void
     {
-        $user = User::factory()->create();
-        Customer::factory()->withCpf()->create(['user_id' => $user->id]);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->withCpf()->create();
+        $token = $customer->createToken('api')->plainTextToken;
 
         $this->withToken($token)->patchJson('/api/v1/account/profile', [
             'name' => 'Test User',

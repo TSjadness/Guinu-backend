@@ -6,7 +6,7 @@ use App\Enums\Role;
 use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Http\Resources\AuthUserResource;
+use App\Http\Resources\AdminUserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
@@ -33,14 +33,12 @@ class AdminLoginController extends Controller
         $user->update(['last_login_at' => now()]);
         $token = $user->createToken('api');
 
-        $user->load('customer.wholesaleAccount');
-
         return response()->json([
             'data' => [
                 'token' => $token->plainTextToken,
                 'tokenType' => 'Bearer',
                 'expiresAt' => $token->accessToken->expires_at?->toISOString(),
-                'user' => new AuthUserResource($user),
+                'user' => new AdminUserResource($user),
             ],
         ]);
     }

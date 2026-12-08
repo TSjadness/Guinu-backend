@@ -64,7 +64,7 @@ class AdminCollectionService
         $newSlug = self::generateSlug($data['slug'] ?? '', $data['name'] ?? $collection->name, $id);
 
         if ($newSlug !== $collection->slug) {
-            self::saveSlugRedirect('collection', $collection->slug, $newSlug);
+            self::saveSlugRedirect('collection', $collection->slug, $collection->id);
         }
 
         $before = ['name' => $collection->name, 'slug' => $collection->slug];
@@ -127,13 +127,13 @@ class AdminCollectionService
         return $slug;
     }
 
-    private static function saveSlugRedirect(string $entity, string $oldSlug, string $newSlug): void
+    private static function saveSlugRedirect(string $entity, string $oldSlug, string $targetId): void
     {
         if (! SlugRedirect::where('entity', $entity)->where('old_slug', $oldSlug)->exists()) {
             SlugRedirect::create([
                 'entity' => $entity,
                 'old_slug' => $oldSlug,
-                'new_slug' => $newSlug,
+                'target_id' => $targetId,
             ]);
         }
     }

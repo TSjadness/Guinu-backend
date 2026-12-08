@@ -16,7 +16,6 @@ use App\Models\ReturnMessage;
 use App\Models\ReturnMessagePhoto;
 use App\Models\ReturnPhoto;
 use App\Models\ReturnRequest;
-use App\Models\User;
 use App\Services\Catalog\SettingsService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -35,11 +34,8 @@ class ReturnService
      *   items?: array<array{orderItemId: string, qty: int}>,
      * }  $data
      */
-    public static function requestReturn(array $data, User $user): ReturnRequest
+    public static function requestReturn(array $data, Customer $customer): ReturnRequest
     {
-        /** @var Customer $customer */
-        $customer = $user->customer;
-
         $order = $customer->orders()
             ->with('items')
             ->find($data['orderId']);
@@ -56,7 +52,7 @@ class ReturnService
             static::validateReturnExchangeRequest($order, $data['items'] ?? []);
         }
 
-        return DB::transaction(function () use ($data, $customer, $order, $type, $user) {
+        return DB::transaction(function () use ($data, $customer, $order, $type) {
             $photoUrls = static::storePhotos($data['photos'] ?? [], 'returns');
 
             /** @var ReturnRequest $returnRequest */
@@ -89,7 +85,7 @@ class ReturnService
             ReturnHistory::create([
                 'return_id' => $returnRequest->id,
                 'status' => ReturnStatus::Requested->value,
-                'actor_name' => $user->name,
+                'actor_name' => $customer->name,
             ]);
 
             AdminNotification::firstOrCreate(
@@ -97,7 +93,7 @@ class ReturnService
                 [
                     'kind' => NotificationKind::ReturnRequested->value,
                     'title' => ucfirst($type->label())." — pedido #{$order->number}",
-                    'message' => "Solicitação de {$user->name}: {$data['reason']}",
+                    'message' => "Solicitação de {$customer->name}: {$data['reason']}",
                     'link' => "/admin/devolucoes/{$returnRequest->id}",
                 ]
             );
@@ -120,11 +116,8 @@ class ReturnService
      *   photos?: string[],
      * }  $data
      */
-    public static function replyToReturn(string $returnId, array $data, User $user): ReturnMessage
+    public static function replyToReturn(string $returnId, array $data, Customer $customer): ReturnMessage
     {
-        /** @var Customer $customer */
-        $customer = $user->customer;
-
         $returnRequest = ReturnRequest::where('id', $returnId)
             ->where('customer_id', $customer->id)
             ->first();
@@ -133,14 +126,14 @@ class ReturnService
             throw DomainException::notFound('Solicitação não encontrada.');
         }
 
-        return DB::transaction(function () use ($data, $returnRequest, $user) {
+        return DB::transaction(function () use ($data, $returnRequest, $customer) {
             $photoUrls = static::storePhotos($data['photos'] ?? [], 'return-messages');
 
             /** @var ReturnMessage $message */
             $message = ReturnMessage::create([
                 'return_id' => $returnRequest->id,
                 'from_party' => 'customer',
-                'author_name' => $user->name,
+                'author_name' => $customer->name,
                 'text' => $data['text'],
                 'requests_info' => false,
             ]);
@@ -197,7 +190,7 @@ class ReturnService
         $settings = SettingsService::returns();
         $windowDays = (int) ($settings['windowDays'] ?? 30);
 
-        if ($order->delivered_at && now()->diffInDays($order->delivered_at) > $windowDays) {
+        if ($order->delivered_at && abs(now()->diffInDays($order->delivered_at)) > $windowDays) {
             throw DomainException::businessRule('O prazo para trocas e devoluções expirou.');
         }
 

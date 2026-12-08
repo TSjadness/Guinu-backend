@@ -15,7 +15,7 @@ class ReviewsController extends Controller
     public function index(Request $request): JsonResponse
     {
         /** @var Customer $customer */
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         $reviewableItems = ReviewService::listReviewableItems($customer);
         $reviews = ReviewService::listCustomerReviews($customer);

@@ -14,7 +14,7 @@ class DataDeletionController extends Controller
     /** Solicitar exclusão de dados (LGPD). */
     public function store(DataDeletionRequest $request): JsonResponse
     {
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         if ($customer->data_deletion_requested_at) {
             throw DomainException::conflict('Já existe uma solicitação de exclusão em aberto.');
@@ -33,7 +33,7 @@ class DataDeletionController extends Controller
     /** Cancelar solicitação de exclusão de dados. */
     public function destroy(Request $request): Response
     {
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         if (! $customer->data_deletion_requested_at) {
             throw DomainException::notFound('Nenhuma solicitação de exclusão encontrada.');

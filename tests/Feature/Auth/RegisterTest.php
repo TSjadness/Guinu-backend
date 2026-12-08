@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Models\User;
+use App\Models\Customer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -33,14 +33,13 @@ class RegisterTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonStructure([
-                'data' => ['token', 'tokenType', 'expiresAt', 'user' => ['id', 'name', 'email', 'role', 'customerId']],
+                'data' => ['token', 'tokenType', 'expiresAt', 'user' => ['id', 'name', 'email', 'type', 'customerId']],
             ])
             ->assertJsonPath('data.user.email', 'ana@exemplo.com')
-            ->assertJsonPath('data.user.role', 'customer')
+            ->assertJsonPath('data.user.type', 'consumer')
             ->assertJsonPath('data.tokenType', 'Bearer');
 
-        $this->assertDatabaseHas('users', ['email' => 'ana@exemplo.com']);
-        $this->assertDatabaseHas('customers', ['cpf' => '52998224725']);
+        $this->assertDatabaseHas('customers', ['email' => 'ana@exemplo.com', 'cpf' => '52998224725']);
     }
 
     public function test_requires_full_name(): void
@@ -53,7 +52,7 @@ class RegisterTest extends TestCase
 
     public function test_rejects_duplicate_email(): void
     {
-        User::factory()->create(['email' => 'ana@exemplo.com']);
+        Customer::factory()->create(['email' => 'ana@exemplo.com']);
 
         $response = $this->postJson('/api/v1/auth/register', $this->payload());
 
@@ -100,6 +99,6 @@ class RegisterTest extends TestCase
 
         $this->postJson('/api/v1/auth/register', $this->payload(['email' => 'ANA@EXEMPLO.COM']));
 
-        $this->assertDatabaseHas('users', ['email' => 'ana@exemplo.com']);
+        $this->assertDatabaseHas('customers', ['email' => 'ana@exemplo.com']);
     }
 }

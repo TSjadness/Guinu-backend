@@ -16,7 +16,6 @@ use App\Models\OrderItem;
 use App\Models\OrderTimelineEntry;
 use App\Models\Payment;
 use App\Models\Product;
-use App\Models\User;
 use App\Services\Cart\CartPricingService;
 use App\Services\Catalog\SettingsService;
 use App\Services\Inventory\InventoryService;
@@ -42,7 +41,7 @@ class OrderService
      * }  $data
      * @return array{order:Order,payment:Payment,duplicate:bool}
      */
-    public static function placeOrder(array $data, ?User $user = null): array
+    public static function placeOrder(array $data, ?Customer $user = null): array
     {
         $idempotencyKey = $data['idempotencyKey'];
 
@@ -95,7 +94,7 @@ class OrderService
             $installments = (int) ($data['payment']['installments'] ?? 1);
             $card = $data['payment']['card'] ?? null;
 
-            $customerKey = $user ? ($user->customer?->id ?? strtolower($customerData['email'])) : strtolower($customerData['email']);
+            $customerKey = $user?->id ?? strtolower($customerData['email']);
 
             $pricedCart = CartPricingService::price(
                 rawLines: $data['lines'],
@@ -147,10 +146,7 @@ class OrderService
             }
 
             // Resolve customer
-            $customerId = null;
-            if ($user && $user->customer) {
-                $customerId = $user->customer->id;
-            }
+            $customerId = $user?->id;
 
             // Order number
             $number = OrderNumberService::generate();

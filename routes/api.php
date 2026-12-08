@@ -12,7 +12,9 @@ use App\Http\Controllers\Account\ProfileController;
 use App\Http\Controllers\Account\ReturnsController;
 use App\Http\Controllers\Account\ReviewsController;
 use App\Http\Controllers\Account\SavedCartController;
+use App\Http\Controllers\Admin\AdminMeController;
 use App\Http\Controllers\Admin\AdminReturnController;
+use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\CampaignController as AdminCampaignController;
 use App\Http\Controllers\Admin\CatalogOptionsController;
@@ -20,10 +22,13 @@ use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CollectionController;
 use App\Http\Controllers\Admin\ContentController;
 use App\Http\Controllers\Admin\CouponController;
+use App\Http\Controllers\Admin\CustomerAdminController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DeliveryController;
+use App\Http\Controllers\Admin\EmailAdminController;
 use App\Http\Controllers\Admin\ExpenseController;
 use App\Http\Controllers\Admin\FinanceController;
+use App\Http\Controllers\Admin\GiftRuleController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\MediaController;
@@ -31,13 +36,19 @@ use App\Http\Controllers\Admin\NavCountsController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\PolicyController;
+use App\Http\Controllers\Admin\PrivacyAdminController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\RecurringCustomerController;
 use App\Http\Controllers\Admin\ReviewAdminController;
 use App\Http\Controllers\Admin\ShipmentController;
 use App\Http\Controllers\Admin\SizeTableController;
 use App\Http\Controllers\Admin\StoreDestinationController;
+use App\Http\Controllers\Admin\StoreSettingsController;
+use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\UploadController;
+use App\Http\Controllers\Auth\AdminForgotPasswordController;
 use App\Http\Controllers\Auth\AdminLoginController;
+use App\Http\Controllers\Auth\AdminResetPasswordController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -112,6 +123,8 @@ Route::prefix('auth')->group(function (): void {
 
 Route::prefix('admin/auth')->group(function (): void {
     Route::post('/login', AdminLoginController::class)->middleware('throttle:10,1');
+    Route::post('/forgot-password', AdminForgotPasswordController::class)->middleware('throttle:5,1');
+    Route::post('/reset-password', AdminResetPasswordController::class)->middleware('throttle:5,1');
 });
 
 // Cart & Orders — public (guest checkout allowed)
@@ -332,4 +345,61 @@ Route::middleware(['auth:sanctum', 'admin.role'])->prefix('admin')->group(functi
 
     // Store destinations (for banner link selector)
     Route::get('/store-destinations', StoreDestinationController::class);
+
+    // --- Phase 8: Customers & Communication ---
+
+    // Customers
+    Route::get('/customers', [CustomerAdminController::class, 'index']);
+    Route::get('/customers/{id}', [CustomerAdminController::class, 'show']);
+    Route::patch('/customers/{id}/notes', [CustomerAdminController::class, 'saveNotes']);
+    Route::patch('/customers/{id}/status', [CustomerAdminController::class, 'setStatus']);
+
+    // Recurring customers
+    Route::get('/recurring-customers', [RecurringCustomerController::class, 'index']);
+    Route::get('/recurring-customers/{id}', [RecurringCustomerController::class, 'show']);
+    Route::put('/recurring-customers/settings', [RecurringCustomerController::class, 'updateSettings']);
+
+    // Gift rules
+    Route::get('/gift-rules', [GiftRuleController::class, 'index']);
+    Route::post('/gift-rules', [GiftRuleController::class, 'store']);
+    Route::get('/gift-rules/{id}', [GiftRuleController::class, 'show']);
+    Route::put('/gift-rules/{id}', [GiftRuleController::class, 'update']);
+    Route::patch('/gift-rules/{id}/status', [GiftRuleController::class, 'setStatus']);
+    Route::delete('/gift-rules/{id}', [GiftRuleController::class, 'destroy']);
+    Route::post('/gift-rules/{id}/dispatch', [GiftRuleController::class, 'dispatch']);
+
+    // Emails (inbox)
+    Route::get('/emails', [EmailAdminController::class, 'index']);
+    Route::get('/emails/{id}', [EmailAdminController::class, 'show']);
+
+    // Email templates
+    Route::get('/email-templates', [EmailAdminController::class, 'getTemplates']);
+    Route::put('/email-templates/config', [EmailAdminController::class, 'saveTemplateConfig']);
+    Route::put('/email-templates/kinds/{kind}', [EmailAdminController::class, 'saveKindTexts'])->where('kind', '[a-z_]+');
+    Route::post('/email-templates/test', [EmailAdminController::class, 'sendTest']);
+
+    // Privacy (LGPD)
+    Route::get('/privacy-requests', [PrivacyAdminController::class, 'index']);
+    Route::post('/privacy-requests/{customerId}/anonymize', [PrivacyAdminController::class, 'anonymize']);
+    Route::post('/privacy-requests/{customerId}/decline', [PrivacyAdminController::class, 'decline']);
+
+    // Team management
+    Route::get('/team', [TeamController::class, 'index']);
+    Route::post('/team', [TeamController::class, 'store']);
+    Route::get('/team/{id}', [TeamController::class, 'show']);
+    Route::put('/team/{id}', [TeamController::class, 'update']);
+    Route::patch('/team/{id}/status', [TeamController::class, 'setStatus']);
+    Route::post('/team/{id}/reset-link', [TeamController::class, 'sendResetLink']);
+
+    // Audit log
+    Route::get('/audit', [AuditController::class, 'index']);
+
+    // Store settings
+    Route::get('/settings/store', [StoreSettingsController::class, 'show']);
+    Route::put('/settings/store', [StoreSettingsController::class, 'update']);
+
+    // Admin me (profile / preferences / password)
+    Route::put('/me/profile', [AdminMeController::class, 'updateProfile']);
+    Route::put('/me/preferences', [AdminMeController::class, 'updatePreferences']);
+    Route::put('/me/password', [AdminMeController::class, 'updatePassword']);
 });

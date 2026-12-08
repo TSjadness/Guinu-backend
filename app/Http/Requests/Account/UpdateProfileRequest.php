@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Account;
 
-use App\Models\User;
+use App\Models\Customer;
 use App\Rules\BrPhone;
 use App\Rules\Cpf;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,9 +16,8 @@ class UpdateProfileRequest extends FormRequest
 
     public function rules(): array
     {
-        /** @var User $user */
-        $user = $this->user();
-        $customer = $user->customer;
+        /** @var Customer $customer */
+        $customer = $this->user();
 
         $cpfRules = ['nullable', new Cpf];
         if ($customer && $customer->cpf) {

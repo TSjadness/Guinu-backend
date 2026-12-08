@@ -13,7 +13,7 @@ class AccountEmailController extends Controller
     /** Listar e-mails transacionais do cliente. */
     public function index(Request $request): JsonResponse
     {
-        $customerId = $request->user()->customer->id;
+        $customerId = $request->user()->id;
         $emails = Email::where('customer_id', $customerId)->orderByDesc('created_at')->get();
 
         return response()->json([
@@ -30,7 +30,7 @@ class AccountEmailController extends Controller
     /** Marcar e-mail como lido. */
     public function markRead(Request $request, string $id): JsonResponse
     {
-        $customerId = $request->user()->customer->id;
+        $customerId = $request->user()->id;
         $email = Email::where('id', $id)->where('customer_id', $customerId)->first();
 
         if (! $email) {

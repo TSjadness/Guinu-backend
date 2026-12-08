@@ -41,7 +41,7 @@ class AdminInventoryService
         }
 
         if (empty($filters['includeInactive'])) {
-            $q->where('active', true);
+            $q->whereHas('variant', fn ($v) => $v->where('active', true));
         }
 
         return $q->orderBy('sku')->get();

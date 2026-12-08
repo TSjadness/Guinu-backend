@@ -165,7 +165,7 @@ class AdminProductService
             $newSlug = self::generateSlug($data['slug'] ?? '', $data['name'] ?? $product->name, $id);
 
             if ($newSlug !== $product->slug) {
-                self::saveSlugRedirect('product', $product->slug, $newSlug);
+                self::saveSlugRedirect('product', $product->slug, $product->id);
             }
 
             $before = ['name' => $product->name, 'slug' => $product->slug, 'status' => $product->status?->value];
@@ -473,7 +473,6 @@ class AdminProductService
             'on_hand' => $initialStock,
             'reserved' => 0,
             'min_stock' => $variantData['minStock'] ?? 3,
-            'active' => $variantData['active'] ?? true,
         ]);
 
         if ($initialStock > 0) {
@@ -528,13 +527,13 @@ class AdminProductService
         return $base;
     }
 
-    private static function saveSlugRedirect(string $entity, string $oldSlug, string $newSlug): void
+    private static function saveSlugRedirect(string $entity, string $oldSlug, string $targetId): void
     {
         if (! SlugRedirect::where('entity', $entity)->where('old_slug', $oldSlug)->exists()) {
             SlugRedirect::create([
                 'entity' => $entity,
                 'old_slug' => $oldSlug,
-                'new_slug' => $newSlug,
+                'target_id' => $targetId,
             ]);
         }
     }

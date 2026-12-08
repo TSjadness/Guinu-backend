@@ -10,10 +10,11 @@ return new class extends Migration
     {
         Schema::create('customers', function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            $table->uuid('user_id')->nullable()->index();
             $table->string('type')->default('consumer')->index();
             $table->string('name', 120);
             $table->string('email', 160)->unique();
+            $table->string('password');
+            $table->string('avatar', 500)->nullable();
             $table->char('cpf', 11)->nullable()->index();
             $table->string('phone', 13);
             $table->date('birth_date')->nullable();
@@ -28,6 +29,9 @@ return new class extends Migration
             $table->timestamp('anonymized_at')->nullable();
             $table->timestamp('terms_accepted_at')->nullable();
             $table->boolean('is_demo')->default(false);
+            $table->timestamp('last_login_at')->nullable();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->rememberToken();
             $table->timestamps();
         });
     }

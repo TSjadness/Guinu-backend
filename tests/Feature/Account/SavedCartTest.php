@@ -5,7 +5,6 @@ namespace Tests\Feature\Account;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,11 +14,10 @@ class SavedCartTest extends TestCase
 
     private function actingAsCustomer(): array
     {
-        $user = User::factory()->create();
-        $customer = Customer::factory()->create(['user_id' => $user->id]);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->create();
+        $token = $customer->createToken('api')->plainTextToken;
 
-        return [$user, $customer, $token];
+        return [$customer, $customer, $token];
     }
 
     public function test_returns_empty_cart(): void

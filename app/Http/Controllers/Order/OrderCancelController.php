@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Order;
 use App\Enums\OrderStatus;
 use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\Order;
 use App\Services\Order\OrderService;
 use Illuminate\Http\JsonResponse;
@@ -24,8 +25,8 @@ class OrderCancelController extends Controller
 
         $user = Auth::guard('sanctum')->user();
 
-        if ($user) {
-            if ($order->customer_id !== $user->customer_id) {
+        if ($user instanceof Customer) {
+            if ($order->customer_id !== $user->id) {
                 abort(403, 'Acesso negado.');
             }
         } else {

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Account;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\UpdateProfileRequest;
-use App\Http\Resources\AuthUserResource;
+use App\Http\Resources\CustomerAuthResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,20 +13,17 @@ class ProfileController extends Controller
     /** Retornar perfil do cliente autenticado. */
     public function show(Request $request): JsonResponse
     {
-        $user = $request->user();
-        $user->load('customer.wholesaleAccount');
+        $customer = $request->user();
+        $customer->load('wholesaleAccount');
 
-        return response()->json(['data' => new AuthUserResource($user)]);
+        return response()->json(['data' => new CustomerAuthResource($customer)]);
     }
 
     /** Atualizar perfil do cliente. */
     public function update(UpdateProfileRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $user = $request->user();
-        $customer = $user->customer;
-
-        $user->update(['name' => $data['name']]);
+        $customer = $request->user();
 
         $customerData = [
             'name' => $data['name'],
@@ -41,8 +38,8 @@ class ProfileController extends Controller
 
         $customer->update($customerData);
 
-        $user->load('customer.wholesaleAccount');
+        $customer->load('wholesaleAccount');
 
-        return response()->json(['data' => new AuthUserResource($user)]);
+        return response()->json(['data' => new CustomerAuthResource($customer)]);
     }
 }

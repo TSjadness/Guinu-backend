@@ -13,7 +13,7 @@ class SavedCartController extends Controller
     /** Retornar carrinho salvo. */
     public function show(Request $request): JsonResponse
     {
-        $customer = $request->user()->customer;
+        $customer = $request->user();
         $cart = $customer->savedCart()->with('lines')->first();
 
         return response()->json(['data' => $this->cartToArray($cart)]);
@@ -31,7 +31,7 @@ class SavedCartController extends Controller
             'lines.*.seenPriceCents' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         SavedCart::updateOrCreate(
             ['customer_id' => $customer->id],
@@ -67,7 +67,7 @@ class SavedCartController extends Controller
             'lines.*.seenPriceCents' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        $customer = $request->user()->customer;
+        $customer = $request->user();
         $existing = SavedCartLine::where('customer_id', $customer->id)->get()->keyBy('variant_id');
 
         foreach ($request->lines as $line) {

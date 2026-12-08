@@ -63,7 +63,7 @@ class AdminCouponService
         $coupon = Coupon::create([
             'name' => $data['name'],
             'code' => $code,
-            'description' => $data['description'] ?? null,
+            'description' => $data['description'] ?? '',
             'type' => $data['type'],
             'value' => $data['value'] ?? 0,
             'min_subtotal_cents' => $data['minSubtotalCents'] ?? 0,

@@ -9,7 +9,6 @@ use App\Exceptions\DomainException;
 use App\Models\AdminNotification;
 use App\Models\Customer;
 use App\Models\Review;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 class ReviewService
@@ -65,11 +64,8 @@ class ReviewService
      *   body: string,
      * }  $data
      */
-    public static function createReview(array $data, User $user): Review
+    public static function createReview(array $data, Customer $customer): Review
     {
-        /** @var Customer $customer */
-        $customer = $user->customer;
-
         $order = $customer->orders()
             ->with('items')
             ->find($data['orderId']);
@@ -104,7 +100,7 @@ class ReviewService
             'title' => $data['title'],
             'body' => $data['body'],
             'status' => ReviewStatus::Pending->value,
-            'public_name' => static::abbreviateName($user->name),
+            'public_name' => static::abbreviateName($customer->name),
             'is_demo' => false,
         ]);
 
@@ -113,7 +109,7 @@ class ReviewService
             [
                 'kind' => NotificationKind::ReviewPending->value,
                 'title' => 'Nova avaliação para moderar',
-                'message' => "{$user->name} avaliou com nota {$data['rating']}: {$data['title']}",
+                'message' => "{$customer->name} avaliou com nota {$data['rating']}: {$data['title']}",
                 'link' => "/admin/avaliacoes/{$review->id}",
             ]
         );

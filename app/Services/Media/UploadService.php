@@ -55,6 +55,11 @@ class UploadService
         }
 
         $mime = $m[1];
+
+        if (! in_array($mime, self::ALLOWED_MIMES, true)) {
+            return null;
+        }
+
         $data = base64_decode($m[2], strict: true);
 
         if ($data === false) {

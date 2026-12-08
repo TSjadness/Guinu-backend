@@ -3,7 +3,6 @@
 namespace Tests\Feature\Account;
 
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,9 +12,8 @@ class ExportTest extends TestCase
 
     public function test_exports_personal_data(): void
     {
-        $user = User::factory()->create(['email' => 'test@test.com']);
-        Customer::factory()->create(['user_id' => $user->id, 'name' => 'Test User']);
-        $token = $user->createToken('api')->plainTextToken;
+        $customer = Customer::factory()->create(['email' => 'test@test.com', 'name' => 'Test User']);
+        $token = $customer->createToken('api')->plainTextToken;
 
         $this->withToken($token)
             ->getJson('/api/v1/account/export')

@@ -16,7 +16,7 @@ class ReturnsController extends Controller
     public function index(Request $request): JsonResponse
     {
         /** @var Customer $customer */
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         $returns = ReturnService::listCustomerReturns($customer);
 

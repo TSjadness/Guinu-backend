@@ -12,19 +12,18 @@ class ExportController extends Controller
     /** Exportar dados pessoais do cliente (LGPD). */
     public function __invoke(Request $request): JsonResponse
     {
-        $user = $request->user();
-        $customer = $user->customer->load('addresses', 'orders', 'reviews');
+        $customer = $request->user()->load('addresses', 'orders', 'reviews');
 
         $data = [
             'exportedAt' => now()->toISOString(),
             'profile' => [
                 'name' => $customer->name,
-                'email' => $user->email,
+                'email' => $customer->email,
                 'cpf' => $customer->cpf,
                 'phone' => $customer->phone,
                 'birthDate' => $customer->birth_date,
                 'marketingOptIn' => $customer->marketing_opt_in,
-                'createdAt' => $user->created_at?->toISOString(),
+                'createdAt' => $customer->created_at?->toISOString(),
             ],
             'addresses' => AddressResource::collection($customer->addresses)->toArray($request),
             'orders' => $customer->orders->map(fn ($o) => [

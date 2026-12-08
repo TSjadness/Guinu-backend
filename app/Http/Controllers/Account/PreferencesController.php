@@ -11,13 +11,13 @@ class PreferencesController extends Controller
     /** Atualizar preferências do cliente. */
     public function __invoke(UpdatePreferencesRequest $request): JsonResponse
     {
-        $user = $request->user();
-        $user->customer->update([
+        $customer = $request->user();
+        $customer->update([
             'marketing_opt_in' => $request->validated('marketingOptIn'),
         ]);
 
         return response()->json([
-            'data' => ['marketingOptIn' => $user->customer->marketing_opt_in],
+            'data' => ['marketingOptIn' => $customer->marketing_opt_in],
         ]);
     }
 }

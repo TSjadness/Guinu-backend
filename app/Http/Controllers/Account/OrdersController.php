@@ -22,7 +22,7 @@ class OrdersController extends Controller
     public function index(Request $request): JsonResponse
     {
         /** @var Customer $customer */
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         $group = $request->query('group', 'all');
         $statuses = static::groupStatuses($group);
@@ -55,7 +55,7 @@ class OrdersController extends Controller
     public function show(string $id, Request $request): JsonResponse
     {
         /** @var Customer $customer */
-        $customer = $request->user()->customer;
+        $customer = $request->user();
 
         $order = $customer->orders()
             ->with([
@@ -214,7 +214,7 @@ class OrdersController extends Controller
             && ! $hasPendingCancellation;
 
         $withinWindow = $order->delivered_at
-            && now()->diffInDays($order->delivered_at) <= $windowDays;
+            && abs(now()->diffInDays($order->delivered_at)) <= $windowDays;
 
         $hasReturnableQty = count(array_filter($returnableQuantities, fn ($qty) => $qty > 0)) > 0;
 

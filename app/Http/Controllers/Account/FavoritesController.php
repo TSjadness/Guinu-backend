@@ -11,7 +11,7 @@ class FavoritesController extends Controller
     /** Retornar favoritos do cliente. */
     public function show(Request $request): JsonResponse
     {
-        $productIds = $request->user()->customer
+        $productIds = $request->user()
             ->favoriteProducts()
             ->pluck('products.id')
             ->values();
@@ -27,7 +27,7 @@ class FavoritesController extends Controller
             'productIds.*' => ['uuid'],
         ]);
 
-        $customer = $request->user()->customer;
+        $customer = $request->user();
         $customer->favoriteProducts()->sync($request->productIds);
 
         return response()->json([
@@ -43,7 +43,7 @@ class FavoritesController extends Controller
             'productIds.*' => ['uuid'],
         ]);
 
-        $customer = $request->user()->customer;
+        $customer = $request->user();
         $existing = $customer->favoriteProducts()->pluck('products.id')->toArray();
         $merged = array_values(array_unique(array_merge($existing, $request->productIds)));
 

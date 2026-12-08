@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Cart;
 
 use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Services\Cart\CartPricingService;
 use App\Services\Catalog\SettingsService;
 use App\Services\Shipping\ShippingService;
@@ -51,7 +52,7 @@ class CartPreviewController extends Controller
         }
 
         $user = $request->user();
-        $customerKey = $user ? ($user->customer?->id ?? $user->email) : null;
+        $customerKey = $user instanceof Customer ? $user->id : null;
 
         $cart = CartPricingService::price(
             rawLines: $request->input('lines', []),

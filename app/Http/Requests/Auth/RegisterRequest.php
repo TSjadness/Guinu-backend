@@ -17,7 +17,7 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:120', 'regex:/^\S+\s+\S+/u'],
-            'email' => ['required', 'email:rfc', 'max:160', 'unique:users,email'],
+            'email' => ['required', 'email:rfc', 'max:160', 'unique:customers,email'],
             'cpf' => ['required', 'string', new Cpf],
             'phone' => ['required', 'string', new BrPhone],
             'password' => ['required', 'string', 'min:8', 'max:72', 'regex:/[A-Za-z]/', 'regex:/\d/', 'confirmed'],
