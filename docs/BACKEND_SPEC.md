@@ -966,8 +966,8 @@ Produto **Camiseta Essential Algodão Pima** (`prd_001`, slug `camiseta-essentia
 | Método | URL | Auth | Origem | Descrição |
 |---|---|---|---|---|
 | POST | `/cart/preview` | público | `previewCart`/`priceCart` | Recalcula tudo no servidor (verdade única) |
-| POST | `/shipping/quote` | público | `quoteShipping` | `{zip, lines[], subtotalCents?, couponCode?}` |
-| GET | `/zip-codes/{cep}` | público | `getZipCodeProvider().lookup` | ViaCEP (S9) → `{zipCode,state,street?,district?,city?,demo}` |
+| 🚚 POST | `/shipping/quote` | público | `quoteShipping` | **FRETE (SuperFrete)** — `{zip, lines[], subtotalCents?}` → `data.options[]{method,label,priceCents,deadlineDays,free,carrier}` + `missingForFreeCents`. Preços reais via SuperFrete c/ fallback tabela demo. Ver `docs/SUPERFRETE_API.md` |
+| 🚚 GET | `/zip-codes/{cep}` | público | `getZipCodeProvider().lookup` | **FRETE** — lookup CEP → `{zipCode,state,street?,district?,city?,demo}` |
 | POST | `/coupons/validate` | público | `evaluateCoupon` (via preview) | opcional; o preview já devolve `coupon`/`couponError` |
 
 **`POST /cart/preview`**
@@ -1071,10 +1071,10 @@ Observações: `internalNotes`, `idempotencyKey`, `unitCostCents`, `isTest` **n�
 | POST | `/admin/orders/{id}/notes` `{text}` | `orders:edit` | `addOrderNote` |
 | POST | `/admin/orders/{id}/status` `{to, trackingCode?, reason?}` | `orders:edit` | `moveOrder`→`changeOrderStatus` |
 | POST | `/admin/orders/{id}/confirm-payment` | `orders:edit` | `confirmPaymentManually` |
-| GET | `/admin/deliveries` | `shipping:view` | `listDeliveriesAdmin` |
-| POST | `/admin/deliveries/ship` `{orderId, trackingCode}` | `shipping:edit` | `shipOrder` |
-| POST | `/admin/shipments/{id}/advance` `{step, note?}` | `shipping:edit` | `advanceShipment` |
-| PATCH | `/admin/shipments/{id}` `{trackingCode}` | `shipping:edit` | `updateTrackingCode` |
+| 🚚 GET | `/admin/deliveries` | `shipping:view` | **FRETE** · `listDeliveriesAdmin` — pedidos aguardando despacho |
+| 🚚 POST | `/admin/deliveries/ship` `{orderId, trackingCode?}` | `shipping:edit` | **FRETE (SuperFrete)** · `shipOrder`/`emitLabel` — sem `trackingCode` → emite+paga etiqueta (checkout) e retorna `data.labelUrl` (PDF) + `trackingCode`; com `trackingCode` → manual |
+| 🚚 POST | `/admin/shipments/{id}/advance` `{step, note?}` | `shipping:edit` | **FRETE** · `advanceShipment` — in_transit/out_for_delivery/delivered |
+| 🚚 PATCH | `/admin/shipments/{id}` `{trackingCode}` | `shipping:edit` | **FRETE** · `updateTrackingCode` — editar rastreio |
 | GET | `/admin/returns` · `/admin/returns/{id}` | `returns:view` | `listReturnsAdmin`, `getReturnAdmin` |
 | POST | `/admin/returns/{id}/approve` `{note?}` | `returns:edit` | `approveReturn` |
 | POST | `/admin/returns/{id}/reject` `{reason}` (≥5) | `returns:edit` | `rejectReturn` |

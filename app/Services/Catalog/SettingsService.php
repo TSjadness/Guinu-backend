@@ -76,6 +76,18 @@ class SettingsService
     private static function defaultShipping(): array
     {
         return [
+            // 'demo' = tabela interna | 'auto' = SuperFrete quando SUPERFRETE_TOKEN existir, senão demo
+            'provider' => 'auto',
+            'origin' => [
+                'name' => 'Guinnu Atacadão',
+                'zipCode' => '01153000',
+                'address' => 'Rua do Remetente',
+                'number' => '',
+                'complement' => '',
+                'district' => 'Centro',
+                'city' => 'São Paulo',
+                'state' => 'SP',
+            ],
             'handlingDays' => 1,
             'methods' => [
                 ['method' => 'pac', 'label' => 'PAC', 'enabled' => true, 'priceFactor' => 1.0, 'extraDays' => 0],

@@ -1114,6 +1114,7 @@
                     "name": "Cotação de Frete",
                     "request": {
                         "method": "POST",
+                        "description": "🚚 FRETE — cotação via SuperFrete (fallback tabela demo). Retorna `data.options[]` com `{method,label,priceCents,deadlineDays,free,carrier}` e `data.missingForFreeCents`.",
                         "header": [
                             {
                                 "key": "Accept",
@@ -1126,7 +1127,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"zipCode\": \"01310100\",\n  \"lines\": [\n    { \"variantId\": \"VARIANT_ID_AQUI\", \"qty\": 1 }\n  ]\n}",
+                            "raw": "{\n  \"zip\": \"01310100\",\n  \"lines\": [\n    { \"variantId\": \"VARIANT_ID_AQUI\", \"qty\": 1 }\n  ],\n  \"subtotalCents\": 0\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -3126,9 +3127,10 @@
                             }
                         },
                         {
-                            "name": "Despachar Pedidos",
+                            "name": "Despachar Pedido (emitir etiqueta)",
                             "request": {
                                 "method": "POST",
+                                "description": "🚚 FRETE — despacha um pedido pronto. SEM `trackingCode` → emite etiqueta na SuperFrete (cria + paga via checkout) e devolve `data.labelUrl` (PDF) + `data.trackingCode`. COM `trackingCode` → despacho manual (código informado). Resposta: `{ data: { id, orderId, trackingCode, labelUrl, status } }`.",
                                 "header": [
                                     {
                                         "key": "Accept",
@@ -3141,7 +3143,7 @@
                                 ],
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n  \"orderIds\": [\"ORDER_ID_1\", \"ORDER_ID_2\"],\n  \"carrier\": \"Correios\"\n}",
+                                    "raw": "{\n  \"orderId\": \"ORDER_ID\"\n}",
                                     "options": {
                                         "raw": {
                                             "language": "json"

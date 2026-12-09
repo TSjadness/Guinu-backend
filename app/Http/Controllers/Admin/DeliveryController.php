@@ -44,19 +44,26 @@ class DeliveryController extends Controller
 
         $request->validate([
             'orderId' => ['required', 'string'],
-            'trackingCode' => ['required', 'string'],
+            'trackingCode' => ['nullable', 'string'],
         ]);
 
-        $shipment = ShipmentService::shipOrder(
-            $request->input('orderId'),
-            $request->input('trackingCode'),
-            $request->user(),
-        );
+        // Sem código de rastreio → emite a etiqueta na SuperFrete automaticamente.
+        $shipment = $request->filled('trackingCode')
+            ? ShipmentService::shipOrder(
+                $request->input('orderId'),
+                $request->input('trackingCode'),
+                $request->user(),
+            )
+            : ShipmentService::emitLabel(
+                $request->input('orderId'),
+                $request->user(),
+            );
 
         return response()->json(['data' => [
             'id' => $shipment->id,
             'orderId' => $shipment->order_id,
             'trackingCode' => $shipment->tracking_code,
+            'labelUrl' => $shipment->label_url,
             'status' => $shipment->status?->value,
         ]], 201);
     }

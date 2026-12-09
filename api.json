@@ -479,6 +479,77 @@
                 }
             }
         },
+        "/admin/auth/forgot-password": {
+            "post": {
+                "operationId": "auth.adminForgotPassword",
+                "summary": "Enviar link de redefini\u00e7\u00e3o de senha a um usu\u00e1rio do painel",
+                "tags": [
+                    "Admin \u2014 Autentica\u00e7\u00e3o"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ForgotPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "const": "Se esse e-mail estiver cadastrado, voc\u00ea receber\u00e1 um link para redefinir sua senha."
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "security": []
+            }
+        },
         "/admin/auth/login": {
             "post": {
                 "operationId": "auth.adminLogin",
@@ -521,7 +592,7 @@
                                                     ]
                                                 },
                                                 "user": {
-                                                    "$ref": "#/components/schemas/AuthUserResource"
+                                                    "$ref": "#/components/schemas/AdminUserResource"
                                                 }
                                             },
                                             "required": [
@@ -614,7 +685,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/components/schemas/AuthUserResource"
+                                            "$ref": "#/components/schemas/AdminUserResource"
                                         }
                                     },
                                     "required": [
@@ -713,6 +784,77 @@
                         "$ref": "#/components/responses/AuthenticationException"
                     }
                 }
+            }
+        },
+        "/admin/auth/reset-password": {
+            "post": {
+                "operationId": "auth.adminResetPassword",
+                "summary": "Redefinir senha de um usu\u00e1rio do painel via token (broker 'users')",
+                "tags": [
+                    "Admin \u2014 Autentica\u00e7\u00e3o"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResetPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "const": "Senha redefinida com sucesso."
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "security": []
             }
         },
         "/admin/returns": {
@@ -4618,39 +4760,100 @@
                                                     ]
                                                 },
                                                 "shippingOptions": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "method": {
-                                                                "type": "string"
-                                                            },
-                                                            "label": {
-                                                                "type": "string"
-                                                            },
-                                                            "priceCents": {
-                                                                "type": "integer"
-                                                            },
-                                                            "deadlineDays": {
-                                                                "type": "number"
-                                                            },
-                                                            "free": {
-                                                                "type": "boolean"
-                                                            },
-                                                            "carrier": {
-                                                                "type": "string",
-                                                                "const": "Correios"
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "method": {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "type": "string"
+                                                                            },
+                                                                            {
+                                                                                "type": "null"
+                                                                            },
+                                                                            {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "pac"
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "priceCents": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "deadlineDays": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "free": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "carrier": {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "type": "string"
+                                                                            },
+                                                                            {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "Correios"
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "method",
+                                                                    "label",
+                                                                    "priceCents",
+                                                                    "deadlineDays",
+                                                                    "free",
+                                                                    "carrier"
+                                                                ]
                                                             }
                                                         },
-                                                        "required": [
-                                                            "method",
-                                                            "label",
-                                                            "priceCents",
-                                                            "deadlineDays",
-                                                            "free",
-                                                            "carrier"
-                                                        ]
-                                                    }
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "method": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "priceCents": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "deadlineDays": {
+                                                                        "type": "number"
+                                                                    },
+                                                                    "free": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "carrier": {
+                                                                        "type": "string",
+                                                                        "const": "Correios"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "method",
+                                                                    "label",
+                                                                    "priceCents",
+                                                                    "deadlineDays",
+                                                                    "free",
+                                                                    "carrier"
+                                                                ]
+                                                            }
+                                                        }
+                                                    ]
                                                 },
                                                 "shippingError": {
                                                     "type": "string",
@@ -6601,10 +6804,7 @@
                                                     "type": "object",
                                                     "properties": {
                                                         "name": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "email": {
                                                             "type": "string"
@@ -6616,10 +6816,7 @@
                                                             ]
                                                         },
                                                         "cpf": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "defaultAddress": {
                                                             "anyOf": [
@@ -11268,12 +11465,14 @@
                                         "type": "string"
                                     },
                                     "trackingCode": {
-                                        "type": "string"
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
                                     }
                                 },
                                 "required": [
-                                    "orderId",
-                                    "trackingCode"
+                                    "orderId"
                                 ]
                             }
                         }
@@ -11302,6 +11501,12 @@
                                                         "null"
                                                     ]
                                                 },
+                                                "labelUrl": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
                                                 "status": {
                                                     "type": "string",
                                                     "enum": [
@@ -11319,6 +11524,7 @@
                                                 "id",
                                                 "orderId",
                                                 "trackingCode",
+                                                "labelUrl",
                                                 "status"
                                             ]
                                         }
@@ -12195,22 +12401,19 @@
                                                             "type": "string"
                                                         },
                                                         "cpf": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
-                                                        },
-                                                        "phone": {
                                                             "type": "string"
                                                         },
-                                                        "birthDate": {
+                                                        "phone": {
                                                             "type": [
                                                                 "string",
                                                                 "null"
                                                             ]
                                                         },
+                                                        "birthDate": {
+                                                            "type": "string"
+                                                        },
                                                         "marketingOptIn": {
-                                                            "type": "boolean"
+                                                            "type": "string"
                                                         },
                                                         "createdAt": {
                                                             "type": [
@@ -12236,83 +12439,10 @@
                                                     }
                                                 },
                                                 "orders": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "string"
-                                                            },
-                                                            "number": {
-                                                                "type": "string"
-                                                            },
-                                                            "status": {
-                                                                "type": "string",
-                                                                "enum": [
-                                                                    "awaiting_payment",
-                                                                    "payment_approved",
-                                                                    "in_preparation",
-                                                                    "ready_to_ship",
-                                                                    "shipped",
-                                                                    "delivered",
-                                                                    "canceled",
-                                                                    "returned"
-                                                                ]
-                                                            },
-                                                            "totalCents": {
-                                                                "type": "integer"
-                                                            },
-                                                            "createdAt": {
-                                                                "type": [
-                                                                    "string",
-                                                                    "null"
-                                                                ]
-                                                            }
-                                                        },
-                                                        "required": [
-                                                            "id",
-                                                            "number",
-                                                            "status",
-                                                            "totalCents",
-                                                            "createdAt"
-                                                        ]
-                                                    }
+                                                    "type": "string"
                                                 },
                                                 "reviews": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "string"
-                                                            },
-                                                            "productId": {
-                                                                "type": "string"
-                                                            },
-                                                            "rating": {
-                                                                "type": "integer"
-                                                            },
-                                                            "title": {
-                                                                "type": [
-                                                                    "string",
-                                                                    "null"
-                                                                ]
-                                                            },
-                                                            "createdAt": {
-                                                                "type": [
-                                                                    "string",
-                                                                    "null"
-                                                                ]
-                                                            }
-                                                        },
-                                                        "required": [
-                                                            "id",
-                                                            "productId",
-                                                            "rating",
-                                                            "title",
-                                                            "createdAt"
-                                                        ]
-                                                    }
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
@@ -12356,8 +12486,7 @@
                                             "type": "object",
                                             "properties": {
                                                 "productIds": {
-                                                    "type": "array",
-                                                    "items": {}
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
@@ -12887,7 +13016,7 @@
         "/auth/forgot-password": {
             "post": {
                 "operationId": "auth.forgotPassword",
-                "summary": "Enviar e-mail de redefini\u00e7\u00e3o de senha",
+                "summary": "Enviar e-mail de redefini\u00e7\u00e3o de senha ao cliente",
                 "tags": [
                     "Autentica\u00e7\u00e3o"
                 ],
@@ -15452,7 +15581,7 @@
                                                     ]
                                                 },
                                                 "user": {
-                                                    "$ref": "#/components/schemas/AuthUserResource"
+                                                    "$ref": "#/components/schemas/CustomerAuthResource"
                                                 }
                                             },
                                             "required": [
@@ -15516,7 +15645,7 @@
         "/auth/me": {
             "get": {
                 "operationId": "auth.me",
-                "summary": "Retornar dados do usu\u00e1rio autenticado",
+                "summary": "Retornar dados do usu\u00e1rio autenticado (cliente ou admin)",
                 "tags": [
                     "Autentica\u00e7\u00e3o"
                 ],
@@ -15544,33 +15673,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "admin",
-                                                        "staff",
-                                                        "customer",
-                                                        "wholesaler"
+                                                        "staff"
                                                     ]
                                                 },
                                                 "permissions": {
                                                     "type": "array",
                                                     "items": {}
-                                                },
-                                                "customerId": {
-                                                    "type": [
-                                                        "string",
-                                                        "null"
-                                                    ]
-                                                },
-                                                "wholesaleStatus": {
-                                                    "type": [
-                                                        "string",
-                                                        "null"
-                                                    ],
-                                                    "enum": [
-                                                        "pending",
-                                                        "approved",
-                                                        "rejected",
-                                                        "blocked",
-                                                        null
-                                                    ]
                                                 },
                                                 "phone": {
                                                     "type": [
@@ -15607,8 +15715,6 @@
                                                 "email",
                                                 "role",
                                                 "permissions",
-                                                "customerId",
-                                                "wholesaleStatus",
                                                 "phone",
                                                 "avatar",
                                                 "adminPrefs",
@@ -17935,87 +18041,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "id": {
-                                                        "type": "string"
-                                                    },
-                                                    "number": {
-                                                        "type": "string"
-                                                    },
-                                                    "status": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                            "awaiting_payment",
-                                                            "payment_approved",
-                                                            "in_preparation",
-                                                            "ready_to_ship",
-                                                            "shipped",
-                                                            "delivered",
-                                                            "canceled",
-                                                            "returned"
-                                                        ]
-                                                    },
-                                                    "createdAt": {
-                                                        "type": [
-                                                            "string",
-                                                            "null"
-                                                        ]
-                                                    },
-                                                    "totalCents": {
-                                                        "type": "integer"
-                                                    },
-                                                    "items": {
-                                                        "type": "array",
-                                                        "items": {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "productName": {
-                                                                    "type": "string"
-                                                                },
-                                                                "image": {
-                                                                    "type": [
-                                                                        "string",
-                                                                        "null"
-                                                                    ]
-                                                                },
-                                                                "colorName": {
-                                                                    "type": [
-                                                                        "string",
-                                                                        "null"
-                                                                    ]
-                                                                },
-                                                                "size": {
-                                                                    "type": [
-                                                                        "string",
-                                                                        "null"
-                                                                    ]
-                                                                },
-                                                                "qty": {
-                                                                    "type": "integer"
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "productName",
-                                                                "image",
-                                                                "colorName",
-                                                                "size",
-                                                                "qty"
-                                                            ]
-                                                        }
-                                                    }
-                                                },
-                                                "required": [
-                                                    "id",
-                                                    "number",
-                                                    "status",
-                                                    "createdAt",
-                                                    "totalCents",
-                                                    "items"
-                                                ]
-                                            }
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -18117,10 +18143,7 @@
                                                     ]
                                                 },
                                                 "shippingMethod": {
-                                                    "type": [
-                                                        "string",
-                                                        "null"
-                                                    ]
+                                                    "type": "string"
                                                 },
                                                 "shippingDeadlineDays": {
                                                     "type": "string"
@@ -18147,25 +18170,16 @@
                                                     "type": "string"
                                                 },
                                                 "paymentMethod": {
-                                                    "type": [
-                                                        "string",
-                                                        "null"
-                                                    ]
+                                                    "type": "string"
                                                 },
                                                 "installments": {
                                                     "type": "string"
                                                 },
                                                 "paidAt": {
-                                                    "type": [
-                                                        "string",
-                                                        "null"
-                                                    ]
+                                                    "type": "string"
                                                 },
                                                 "canceledAt": {
-                                                    "type": [
-                                                        "string",
-                                                        "null"
-                                                    ]
+                                                    "type": "string"
                                                 },
                                                 "cancelReason": {
                                                     "type": "string"
@@ -18183,16 +18197,10 @@
                                                     ],
                                                     "properties": {
                                                         "method": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "status": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "amountCents": {
                                                             "type": "string"
@@ -18204,10 +18212,7 @@
                                                             "type": "string"
                                                         },
                                                         "pixExpiresAt": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "cardBrand": {
                                                             "type": "string"
@@ -18216,10 +18221,7 @@
                                                             "type": "string"
                                                         },
                                                         "approvedAt": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         }
                                                     },
                                                     "required": [
@@ -19249,7 +19251,7 @@
                                             "type": "object",
                                             "properties": {
                                                 "marketingOptIn": {
-                                                    "type": "boolean"
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
@@ -23141,7 +23143,17 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/components/schemas/AuthUserResource"
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/CustomerAuthResource"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "wholesaleStatus"
+                                                    ]
+                                                }
+                                            ]
                                         }
                                     },
                                     "required": [
@@ -23181,7 +23193,17 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/components/schemas/AuthUserResource"
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/CustomerAuthResource"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "wholesaleStatus"
+                                                    ]
+                                                }
+                                            ]
                                         }
                                     },
                                     "required": [
@@ -23306,39 +23328,100 @@
                                                     ]
                                                 },
                                                 "options": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "method": {
-                                                                "type": "string"
-                                                            },
-                                                            "label": {
-                                                                "type": "string"
-                                                            },
-                                                            "priceCents": {
-                                                                "type": "integer"
-                                                            },
-                                                            "deadlineDays": {
-                                                                "type": "number"
-                                                            },
-                                                            "free": {
-                                                                "type": "boolean"
-                                                            },
-                                                            "carrier": {
-                                                                "type": "string",
-                                                                "const": "Correios"
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "method": {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "type": "string"
+                                                                            },
+                                                                            {
+                                                                                "type": "null"
+                                                                            },
+                                                                            {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "pac"
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "priceCents": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "deadlineDays": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "free": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "carrier": {
+                                                                        "anyOf": [
+                                                                            {
+                                                                                "type": "string"
+                                                                            },
+                                                                            {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "Correios"
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "method",
+                                                                    "label",
+                                                                    "priceCents",
+                                                                    "deadlineDays",
+                                                                    "free",
+                                                                    "carrier"
+                                                                ]
                                                             }
                                                         },
-                                                        "required": [
-                                                            "method",
-                                                            "label",
-                                                            "priceCents",
-                                                            "deadlineDays",
-                                                            "free",
-                                                            "carrier"
-                                                        ]
-                                                    }
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "method": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "priceCents": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "deadlineDays": {
+                                                                        "type": "number"
+                                                                    },
+                                                                    "free": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "carrier": {
+                                                                        "type": "string",
+                                                                        "const": "Correios"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "method",
+                                                                    "label",
+                                                                    "priceCents",
+                                                                    "deadlineDays",
+                                                                    "free",
+                                                                    "carrier"
+                                                                ]
+                                                            }
+                                                        }
+                                                    ]
                                                 },
                                                 "missingForFreeCents": {
                                                     "type": [
@@ -23677,7 +23760,17 @@
                                                     ]
                                                 },
                                                 "user": {
-                                                    "$ref": "#/components/schemas/AuthUserResource"
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/CustomerAuthResource"
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "wholesaleStatus"
+                                                            ]
+                                                        }
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -23724,7 +23817,7 @@
         "/auth/reset-password": {
             "post": {
                 "operationId": "auth.resetPassword",
-                "summary": "Redefinir senha via token",
+                "summary": "Redefinir senha do cliente via token",
                 "tags": [
                     "Autentica\u00e7\u00e3o"
                 ],
@@ -24778,10 +24871,7 @@
                                                     "type": "object",
                                                     "properties": {
                                                         "couponCode": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "lines": {
                                                             "type": "array",
@@ -24937,10 +25027,7 @@
                                                     "type": "object",
                                                     "properties": {
                                                         "couponCode": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "lines": {
                                                             "type": "array",
@@ -25100,10 +25187,7 @@
                                                     "type": "object",
                                                     "properties": {
                                                         "couponCode": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "lines": {
                                                             "type": "array",
@@ -26924,9 +27008,7 @@
                                                         "type": "string",
                                                         "enum": [
                                                             "admin",
-                                                            "staff",
-                                                            "customer",
-                                                            "wholesaler"
+                                                            "staff"
                                                         ]
                                                     },
                                                     "status": {
@@ -27041,9 +27123,7 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "admin",
-                                                        "staff",
-                                                        "customer",
-                                                        "wholesaler"
+                                                        "staff"
                                                     ]
                                                 },
                                                 "status": {
@@ -27138,9 +27218,7 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "admin",
-                                                        "staff",
-                                                        "customer",
-                                                        "wholesaler"
+                                                        "staff"
                                                     ]
                                                 },
                                                 "status": {
@@ -27257,9 +27335,7 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "admin",
-                                                        "staff",
-                                                        "customer",
-                                                        "wholesaler"
+                                                        "staff"
                                                     ]
                                                 },
                                                 "status": {
@@ -27696,7 +27772,7 @@
                 ],
                 "title": "AddressResource"
             },
-            "AuthUserResource": {
+            "AdminUserResource": {
                 "type": "object",
                 "properties": {
                     "id": {
@@ -27712,33 +27788,12 @@
                         "type": "string",
                         "enum": [
                             "admin",
-                            "staff",
-                            "customer",
-                            "wholesaler"
+                            "staff"
                         ]
                     },
                     "permissions": {
                         "type": "array",
                         "items": {}
-                    },
-                    "customerId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "wholesaleStatus": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "enum": [
-                            "pending",
-                            "approved",
-                            "rejected",
-                            "blocked",
-                            null
-                        ]
                     },
                     "phone": {
                         "type": [
@@ -27766,13 +27821,11 @@
                     "email",
                     "role",
                     "permissions",
-                    "customerId",
-                    "wholesaleStatus",
                     "phone",
                     "avatar",
                     "adminPrefs"
                 ],
-                "title": "AuthUserResource"
+                "title": "AdminUserResource"
             },
             "ChangePasswordRequest": {
                 "type": "object",
@@ -27894,6 +27947,66 @@
                     "body"
                 ],
                 "title": "CreateReviewRequest"
+            },
+            "CustomerAuthResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "consumer",
+                            "wholesaler"
+                        ]
+                    },
+                    "customerId": {
+                        "type": "string"
+                    },
+                    "wholesaleStatus": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected",
+                            "blocked",
+                            null
+                        ]
+                    },
+                    "phone": {
+                        "type": "string"
+                    },
+                    "avatar": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "marketingOptIn": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "type",
+                    "customerId",
+                    "phone",
+                    "avatar",
+                    "marketingOptIn"
+                ],
+                "title": "CustomerAuthResource"
             },
             "DataDeletionRequest": {
                 "type": "object",

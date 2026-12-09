@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'superfrete' => [
+        'base_url' => env('SUPERFRETE_BASE_URL', 'https://sandbox.superfrete.com'),
+        'token' => env('SUPERFRETE_TOKEN'),
+        'user_agent' => env('SUPERFRETE_USER_AGENT', 'Guinnu Atacadao (allanranier18@gmail.com)'),
+        'timeout' => (int) env('SUPERFRETE_TIMEOUT', 20),
+    ],
+
 ];
