@@ -10,12 +10,13 @@ use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class AdminInventoryService
 {
     public static function listInventory(array $filters = []): Collection
     {
-        $q = InventoryItem::with(['variant.product']);
+        $q = InventoryItem::with(['variant.product.colors', 'variant.product.images']);
 
         if (! empty($filters['q'])) {
             $search = $filters['q'];
@@ -97,7 +98,8 @@ class AdminInventoryService
                 'on_hand_after' => $newOnHand,
                 'reserved_after' => $inv->reserved,
                 'reason' => $reason,
-                'actor_id' => $actor->id,
+                'user_id' => $actor->id,
+                'idempotency_key' => 'manual:'.(string) Str::uuid(),
             ]);
 
             return $inv;
@@ -122,7 +124,6 @@ class AdminInventoryService
             'on_hand' => 0,
             'reserved' => 0,
             'min_stock' => $minStock ?? 0,
-            'active' => true,
         ]);
     }
 
@@ -133,19 +134,18 @@ class AdminInventoryService
             throw DomainException::notFound('Registro de estoque não encontrado.');
         }
 
-        $updates = [];
         if (isset($data['minStock'])) {
-            $updates['min_stock'] = (int) $data['minStock'];
+            $inv->update(['min_stock' => (int) $data['minStock']]);
+            // Mínimo também fica na variação (exibido no cadastro do produto).
+            $inv->variant?->update(['min_stock' => (int) $data['minStock']]);
         }
+
+        // `active` é atributo da variação (inventory_items não tem essa coluna).
         if (isset($data['active'])) {
-            $updates['active'] = (bool) $data['active'];
+            $inv->variant?->update(['active' => (bool) $data['active']]);
         }
 
-        if (! empty($updates)) {
-            $inv->update($updates);
-        }
-
-        return $inv;
+        return $inv->fresh(['variant']);
     }
 
     public static function deleteRecord(string $variantId): void

@@ -100,7 +100,7 @@ class ReviewService
             'title' => $data['title'],
             'body' => $data['body'],
             'status' => ReviewStatus::Pending->value,
-            'public_name' => static::abbreviateName($customer->name),
+            'author_name' => static::abbreviateName($customer->name),
             'is_demo' => false,
         ]);
 

@@ -16,7 +16,9 @@ class AdminCampaignService
 {
     public static function listCampaigns(array $params): LengthAwarePaginator
     {
-        $q = Campaign::orderBy('priority', 'desc')->orderBy('created_at', 'desc');
+        $q = Campaign::with('stats')
+            ->orderBy('priority', 'desc')
+            ->orderBy('created_at', 'desc');
 
         if (! empty($params['status'])) {
             $q->where('status', $params['status']);
@@ -143,14 +145,14 @@ class AdminCampaignService
             ->orderBy('name')
             ->limit(100)
             ->get()
-            ->map(fn ($p) => ['type' => 'product', 'target' => '/produtos/'.$p->slug, 'label' => $p->name, 'id' => $p->id])
+            ->map(fn ($p) => ['type' => 'product', 'target' => '/produtos/'.$p->slug, 'label' => $p->name, 'id' => $p->id, 'slug' => $p->slug])
             ->all();
 
         $collections = Collection::select('id', 'name', 'slug')
             ->where('status', 'active')
             ->orderBy('name')
             ->get()
-            ->map(fn ($c) => ['type' => 'collection', 'target' => '/colecao/'.$c->slug, 'label' => $c->name, 'id' => $c->id])
+            ->map(fn ($c) => ['type' => 'collection', 'target' => '/colecao/'.$c->slug, 'label' => $c->name, 'id' => $c->id, 'slug' => $c->slug])
             ->all();
 
         $fixed = [

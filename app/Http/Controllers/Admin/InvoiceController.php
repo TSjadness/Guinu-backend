@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\OrderStatus;
 use App\Enums\PermissionAction;
 use App\Enums\PermissionModule;
 use App\Http\Controllers\Controller;
+use App\Models\Invoice;
+use App\Models\Order;
 use App\Services\Invoice\InvoiceService;
 use App\Support\AdminAbility;
 use Illuminate\Http\JsonResponse;
@@ -12,38 +15,80 @@ use Illuminate\Http\Request;
 
 class InvoiceController extends Controller
 {
-    /** Listar notas fiscais com filtros. */
+    /** Pedidos pagos e não cancelados podem receber documento fiscal. */
+    private const BILLABLE = [
+        OrderStatus::PaymentApproved->value,
+        OrderStatus::InPreparation->value,
+        OrderStatus::ReadyToShip->value,
+        OrderStatus::Shipped->value,
+        OrderStatus::Delivered->value,
+    ];
+
+    /** Documentos emitidos + pedidos aguardando emissão. */
     public function index(Request $request): JsonResponse
     {
         AdminAbility::check($request->user(), PermissionModule::Invoices, PermissionAction::View);
 
-        $invoices = InvoiceService::listInvoices();
+        $invoices = InvoiceService::listInvoices()->load('history');
 
-        return response()->json(['data' => $invoices->map(fn ($i) => [
-            'id' => $i->id,
-            'number' => $i->number,
-            'orderId' => $i->order_id,
-            'orderNumber' => $i->order?->number,
-            'customerName' => $i->customer_name,
-            'totalCents' => $i->total_cents,
-            'status' => $i->status,
-            'isDemo' => $i->is_demo,
-            'issuedAt' => $i->issued_at ?? null,
-            'createdAt' => $i->created_at->toISOString(),
-        ])->all()]);
+        $withIssued = $invoices->where('status', 'issued')->pluck('order_id')->flip();
+
+        $pending = Order::whereIn('status', self::BILLABLE)
+            ->where('is_exchange_replacement', false)
+            ->where('is_test', false)
+            ->whereNotIn('id', $withIssued->keys())
+            ->orderByDesc('paid_at')
+            ->get()
+            ->map(fn (Order $o) => [
+                'orderId' => $o->id,
+                'orderNumber' => $o->number,
+                'customerName' => $o->customer_name,
+                'totalCents' => $o->total_cents,
+                'status' => $o->status->value,
+                'paidAt' => $o->paid_at?->toISOString(),
+            ])
+            ->values()
+            ->all();
+
+        return response()->json(['data' => [
+            'series' => InvoiceService::SERIES,
+            'invoices' => $invoices->map(fn (Invoice $i) => [
+                'id' => $i->id,
+                'number' => (int) $i->number,
+                'series' => $i->series ?? InvoiceService::SERIES,
+                'orderId' => $i->order_id,
+                'orderNumber' => $i->order?->number,
+                'customerName' => $i->order?->customer_name,
+                'totalCents' => $i->total_cents,
+                'status' => $i->status,
+                'issuedAt' => $i->created_at->toISOString(),
+                'canceledAt' => $i->history->firstWhere('status', 'canceled')?->at?->toISOString(),
+            ])->values()->all(),
+            'pending' => $pending,
+        ]]);
     }
 
-    /** Gerar preview da nota fiscal antes da emissão. */
+    /** Prévia (não grava): número provisório + dados fiscais da loja. */
     public function draft(string $orderId, Request $request): JsonResponse
     {
         AdminAbility::check($request->user(), PermissionModule::Invoices, PermissionAction::View);
 
-        $draft = InvoiceService::getInvoiceDraft($orderId, $request->query('notes'));
+        $order = InvoiceService::getInvoiceDraft($orderId, $request->query('notes'));
 
-        return response()->json(['data' => $draft]);
+        return response()->json(['data' => array_merge([
+            'orderId' => $order->id,
+            'number' => InvoiceService::peekNextNumber(),
+            'series' => InvoiceService::SERIES,
+            'status' => 'issued',
+            'totalCents' => $order->total_cents,
+            'notes' => $request->query('notes'),
+            'isDemo' => true,
+            'createdAt' => now()->toISOString(),
+            'draft' => true,
+        ], static::storeFiscal())]);
     }
 
-    /** Emitir nota fiscal de um pedido. */
+    /** Emitir documento fiscal de um pedido. */
     public function issue(string $orderId, Request $request): JsonResponse
     {
         AdminAbility::check($request->user(), PermissionModule::Invoices, PermissionAction::Create);
@@ -54,44 +99,44 @@ class InvoiceController extends Controller
 
         return response()->json(['data' => [
             'id' => $invoice->id,
-            'number' => $invoice->number,
+            'orderId' => $invoice->order_id,
+            'number' => (int) $invoice->number,
+            'series' => $invoice->series ?? InvoiceService::SERIES,
             'status' => $invoice->status,
             'totalCents' => $invoice->total_cents,
-            'issuedAt' => $invoice->issued_at ?? null,
+            'notes' => $invoice->notes,
+            'isDemo' => $invoice->is_demo,
+            'createdAt' => $invoice->created_at->toISOString(),
         ]], 201);
     }
 
-    /** Exibir detalhes de uma nota fiscal. */
+    /** Documento emitido, com histórico e dados fiscais da loja. */
     public function show(string $id, Request $request): JsonResponse
     {
         AdminAbility::check($request->user(), PermissionModule::Invoices, PermissionAction::View);
 
         $invoice = InvoiceService::getInvoice($id);
 
-        return response()->json(['data' => [
+        return response()->json(['data' => array_merge([
             'id' => $invoice->id,
-            'number' => $invoice->number,
             'orderId' => $invoice->order_id,
-            'customerName' => $invoice->customer_name,
-            'customerCpf' => $invoice->customer_cpf,
+            'number' => (int) $invoice->number,
+            'series' => $invoice->series ?? InvoiceService::SERIES,
+            'status' => $invoice->status,
             'totalCents' => $invoice->total_cents,
             'notes' => $invoice->notes,
-            'status' => $invoice->status,
             'isDemo' => $invoice->is_demo,
-            'issuedAt' => $invoice->issued_at ?? null,
-            'canceledAt' => $invoice->canceled_at ?? null,
-            'cancelReason' => $invoice->cancel_reason ?? null,
-            'items' => $invoice->order?->items->map(fn ($i) => [
-                'productName' => $i->product_name,
-                'sku' => $i->sku,
-                'qty' => $i->qty,
-                'unitPriceCents' => $i->unit_price_cents,
-                'totalCents' => $i->total_cents,
-            ])->all() ?? [],
-        ]]);
+            'createdAt' => $invoice->created_at->toISOString(),
+            'history' => $invoice->history->map(fn ($h) => [
+                'at' => $h->at?->toISOString(),
+                'status' => $h->status,
+                'note' => $h->note,
+                'actorName' => $h->actor_name,
+            ])->values()->all(),
+        ], static::storeFiscal())]);
     }
 
-    /** Atualizar observações de uma nota fiscal. */
+    /** Atualizar observações de um documento. */
     public function updateNotes(string $id, Request $request): JsonResponse
     {
         AdminAbility::check($request->user(), PermissionModule::Invoices, PermissionAction::Edit);
@@ -103,7 +148,7 @@ class InvoiceController extends Controller
         return response()->json(['data' => ['id' => $invoice->id, 'notes' => $invoice->notes]]);
     }
 
-    /** Cancelar nota fiscal. */
+    /** Cancelar documento. */
     public function cancel(string $id, Request $request): JsonResponse
     {
         AdminAbility::check($request->user(), PermissionModule::Invoices, PermissionAction::Edit);
@@ -113,5 +158,37 @@ class InvoiceController extends Controller
         $invoice = InvoiceService::cancelInvoice($id, $request->input('reason'), $request->user());
 
         return response()->json(['data' => ['id' => $invoice->id, 'status' => $invoice->status]]);
+    }
+
+    /**
+     * Identidade fiscal da loja para o documento (demonstrativa; o backend ainda
+     * não persiste o cadastro fiscal completo — mesmos defaults do snapshot).
+     *
+     * @return array{fiscal: array<string, string>, store: array<string, mixed>}
+     */
+    private static function storeFiscal(): array
+    {
+        return [
+            'fiscal' => [
+                'series' => InvoiceService::SERIES,
+                'taxRegime' => 'simples',
+                'defaultCfop' => '5102',
+                'defaultNcm' => '',
+            ],
+            'store' => [
+                'name' => 'GUINU ATACADÃO',
+                'legalName' => 'GUINU ATACADÃO LTDA',
+                'cnpj' => '42.044.752/0001-02',
+                'stateRegistration' => '',
+                'address' => [
+                    'zipCode' => '55195021',
+                    'street' => 'Rua São Paulo',
+                    'number' => '780',
+                    'district' => 'Cruz Alta',
+                    'city' => 'Santa Cruz do Capibaribe',
+                    'state' => 'PE',
+                ],
+            ],
+        ];
     }
 }

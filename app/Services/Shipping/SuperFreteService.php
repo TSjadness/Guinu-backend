@@ -187,7 +187,26 @@ class SuperFreteService
             return null;
         }
 
-        return $body['error'] ?? $body['message'] ?? null;
+        $message = $body['error'] ?? $body['message'] ?? null;
+
+        // A SuperFrete devolve os detalhes de validação num array `errors`
+        // (ex.: {"to.document": ["CPF inválido"]}). Sem isso a mensagem fica
+        // genérica ("Ocorreu um ou mais erros."), inútil para diagnosticar.
+        if (isset($body['errors']) && is_array($body['errors'])) {
+            $details = [];
+            array_walk_recursive($body['errors'], function ($value) use (&$details): void {
+                if (is_scalar($value) && trim((string) $value) !== '') {
+                    $details[] = (string) $value;
+                }
+            });
+
+            if ($details !== []) {
+                $detail = implode(' ', array_unique($details));
+                $message = $message ? "{$message} {$detail}" : $detail;
+            }
+        }
+
+        return $message;
     }
 
     private static function digits(string $value): string

@@ -26,15 +26,22 @@ class ProductController extends Controller
                 'name' => $p->name,
                 'slug' => $p->slug,
                 'skuBase' => $p->sku_base,
+                'image' => $p->images->sortBy('sort_order')->first()?->src,
                 'status' => $p->status?->value,
                 'channel' => $p->channel?->value,
                 'priceCents' => $p->price_cents,
+                'promoPriceCents' => self::activePromoPriceCents($p),
+                'colors' => $p->colors->map(fn ($c) => ['code' => $c->code, 'name' => $c->name, 'hex' => $c->hex])->values()->all(),
+                'variantsCount' => $p->variants->where('active', true)->count(),
+                'onHand' => self::sumStock($p, 'on_hand'),
+                'available' => self::sumStock($p, 'available'),
+                'stockState' => self::aggregateStock($p),
                 'featured' => $p->featured,
                 'hasSales' => $p->has_sales,
                 'soldCount' => $p->sold_count,
                 'categoryId' => $p->category_id,
                 'categoryName' => $p->category?->name,
-                'stock' => self::aggregateStock($p),
+                'updatedAt' => $p->updated_at?->toISOString(),
             ])->values()->all(),
             'meta' => [
                 'currentPage' => $paginator->currentPage(),
@@ -214,9 +221,36 @@ class ProductController extends Controller
         return response()->json(null, 204);
     }
 
+    /** Soma de estoque (on_hand ou disponível) das variações ativas. */
+    private static function sumStock(Product $p, string $field): int
+    {
+        return (int) ($p->variants ?? collect())
+            ->where('active', true)
+            ->sum(fn ($v) => $field === 'available'
+                ? max(0, ($v->inventoryItem?->on_hand ?? 0) - ($v->inventoryItem?->reserved ?? 0))
+                : ($v->inventoryItem?->on_hand ?? 0));
+    }
+
+    /** Preço promocional vigente (null se não houver promoção ativa agora). */
+    private static function activePromoPriceCents(Product $p): ?int
+    {
+        if ($p->promotion_price_cents === null) {
+            return null;
+        }
+        $now = now();
+        if ($p->promotion_starts_at !== null && $now->lt($p->promotion_starts_at)) {
+            return null;
+        }
+        if ($p->promotion_ends_at !== null && $now->gt($p->promotion_ends_at)) {
+            return null;
+        }
+
+        return (int) $p->promotion_price_cents;
+    }
+
     private static function aggregateStock(Product $p): string
     {
-        $variants = $p->variants ?? collect();
+        $variants = ($p->variants ?? collect())->where('active', true);
 
         if ($variants->isEmpty()) {
             return 'out';

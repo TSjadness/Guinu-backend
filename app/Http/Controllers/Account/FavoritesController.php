@@ -23,7 +23,9 @@ class FavoritesController extends Controller
     public function update(Request $request): JsonResponse
     {
         $request->validate([
-            'productIds' => ['required', 'array'],
+            // present (não required): lista vazia é válida — limpar todos os favoritos
+            // ou mesclar sem favoritos locais no login.
+            'productIds' => ['present', 'array'],
             'productIds.*' => ['uuid'],
         ]);
 
@@ -39,7 +41,9 @@ class FavoritesController extends Controller
     public function merge(Request $request): JsonResponse
     {
         $request->validate([
-            'productIds' => ['required', 'array'],
+            // present (não required): lista vazia é válida — limpar todos os favoritos
+            // ou mesclar sem favoritos locais no login.
+            'productIds' => ['present', 'array'],
             'productIds.*' => ['uuid'],
         ]);
 

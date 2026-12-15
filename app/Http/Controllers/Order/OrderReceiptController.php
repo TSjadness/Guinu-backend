@@ -52,6 +52,8 @@ class OrderReceiptController extends Controller
             'installments' => $payment->installments,
             'pixCode' => $payment->pix_code,
             'pixExpiresAt' => $payment->pix_expires_at?->toISOString(),
+            'pixQrCodeBase64' => $payment->gateway_payload['qrCodeBase64'] ?? null,
+            'pixTicketUrl' => $payment->gateway_payload['ticketUrl'] ?? null,
             'cardBrand' => $payment->card_brand,
             'cardLast4' => $payment->card_last4,
             'refusalReason' => $payment->refusal_reason,

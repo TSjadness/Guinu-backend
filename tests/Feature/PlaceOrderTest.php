@@ -6,21 +6,25 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Category;
 use App\Models\InventoryItem;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Order\OrderNumberService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\FakesMercadoPago;
 use Tests\TestCase;
 
 class PlaceOrderTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakesMercadoPago, RefreshDatabase;
 
     private array $variant;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->fakeMercadoPago();
         $this->variant = $this->makeVariant();
         DB::table('counters')->insert(['id' => 'order', 'value' => 0, 'created_at' => now(), 'updated_at' => now()]);
     }
@@ -102,12 +106,8 @@ class PlaceOrderTest extends TestCase
             'payment' => [
                 'method' => 'credit_card',
                 'installments' => 1,
-                'card' => [
-                    'number' => '4111111111111111', // last4=1111 → approved
-                    'holderName' => 'João Silva',
-                    'expiry' => '12/30',
-                    'cvv' => '123',
-                ],
+                'cardToken' => 'tok-approved',
+                'paymentMethodId' => 'visa',
             ],
         ]);
 
@@ -196,5 +196,17 @@ class PlaceOrderTest extends TestCase
         $this->postJson('/api/v1/orders', $payload)
             ->assertStatus(422)
             ->assertJsonPath('code', 'VALIDATION');
+    }
+
+    public function test_order_number_skips_preexisting_numbers(): void
+    {
+        // Pedidos criados fora do contador (ex.: DemoSeeder) deixam o contador atrás
+        // do maior número — o próximo deve pular para GN-000007, sem colidir com a unique.
+        Order::factory()->create(['number' => 'GN-000006']);
+
+        $number = OrderNumberService::generate();
+
+        $this->assertSame('GN-000007', $number);
+        $this->assertSame(7, (int) DB::table('counters')->where('id', 'order')->value('value'));
     }
 }

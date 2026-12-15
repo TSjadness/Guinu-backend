@@ -19,42 +19,25 @@ class InvoiceService
             ->get();
     }
 
-    public static function getInvoiceDraft(string $orderId, ?string $notes = null): array
+    /** Série fiscal (demonstrativa) usada na numeração do documento. */
+    public const SERIES = '1';
+
+    public static function getInvoiceDraft(string $orderId, ?string $notes = null): Order
     {
         $order = Order::with('items')->find($orderId);
         if (! $order) {
             throw DomainException::notFound('Pedido não encontrado.');
         }
 
-        return [
-            'orderId' => $order->id,
-            'orderNumber' => $order->number,
-            'customerName' => $order->customer_name,
-            'customerEmail' => $order->customer_email,
-            'customerCpf' => $order->customer_cpf,
-            'address' => [
-                'recipient' => $order->ship_recipient,
-                'zipCode' => $order->ship_zip_code,
-                'street' => $order->ship_street,
-                'number' => $order->ship_number,
-                'complement' => $order->ship_complement,
-                'district' => $order->ship_district,
-                'city' => $order->ship_city,
-                'state' => $order->ship_state,
-            ],
-            'items' => $order->items->map(fn ($item) => [
-                'productName' => $item->product_name,
-                'sku' => $item->sku,
-                'qty' => $item->qty,
-                'unitPriceCents' => $item->unit_price_cents,
-                'totalCents' => $item->total_cents,
-            ])->all(),
-            'subtotalCents' => $order->subtotal_cents,
-            'discountCents' => $order->discount_cents + $order->payment_discount_cents,
-            'shippingCents' => $order->shipping_cents,
-            'totalCents' => $order->total_cents,
-            'notes' => $notes,
-        ];
+        return $order;
+    }
+
+    /** Próximo número da série sem gravar nada (prévia). */
+    public static function peekNextNumber(): int
+    {
+        $counter = DB::table('counters')->where('id', 'invoice')->first();
+
+        return (int) ($counter->value ?? 0) + 1;
     }
 
     public static function issueInvoice(string $orderId, User $actor, ?string $notes = null): Invoice
@@ -79,29 +62,27 @@ class InvoiceService
             $invoice = Invoice::create([
                 'order_id' => $order->id,
                 'number' => $number,
+                'series' => static::SERIES,
                 'status' => 'issued',
                 'is_demo' => true,
-                'customer_name' => $order->customer_name,
-                'customer_cpf' => $order->customer_cpf,
                 'total_cents' => $order->total_cents,
                 'notes' => $notes,
-                'issued_at' => now(),
-                'issued_by' => $actor->id,
             ]);
 
             InvoiceHistory::create([
                 'invoice_id' => $invoice->id,
                 'status' => 'issued',
+                'note' => 'Documento demonstrativo emitido.',
                 'actor_name' => $actor->name,
             ]);
 
-            return $invoice;
+            return $invoice->load('order');
         });
     }
 
     public static function getInvoice(string $id): Invoice
     {
-        $invoice = Invoice::with(['order.items', 'history'])->find($id);
+        $invoice = Invoice::with(['order.items', 'history' => fn ($q) => $q->orderBy('at')])->find($id);
         if (! $invoice) {
             throw DomainException::notFound('Nota fiscal não encontrada.');
         }
@@ -137,11 +118,7 @@ class InvoiceService
         }
 
         return DB::transaction(function () use ($invoice, $reason, $actor) {
-            $invoice->update([
-                'status' => 'canceled',
-                'cancel_reason' => $reason,
-                'canceled_at' => now(),
-            ]);
+            $invoice->update(['status' => 'canceled']);
 
             InvoiceHistory::create([
                 'invoice_id' => $invoice->id,
@@ -154,7 +131,7 @@ class InvoiceService
         });
     }
 
-    private static function generateNumber(): string
+    private static function generateNumber(): int
     {
         $counter = DB::table('counters')
             ->where('id', 'invoice')
@@ -163,12 +140,13 @@ class InvoiceService
 
         if (! $counter) {
             DB::table('counters')->insert(['id' => 'invoice', 'value' => 1, 'created_at' => now(), 'updated_at' => now()]);
-            $value = 1;
-        } else {
-            $value = $counter->value + 1;
-            DB::table('counters')->where('id', 'invoice')->update(['value' => $value, 'updated_at' => now()]);
+
+            return 1;
         }
 
-        return 'NF-'.str_pad((string) $value, 6, '0', STR_PAD_LEFT);
+        $value = $counter->value + 1;
+        DB::table('counters')->where('id', 'invoice')->update(['value' => $value, 'updated_at' => now()]);
+
+        return $value;
     }
 }

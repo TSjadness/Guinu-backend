@@ -29,6 +29,19 @@ class CampaignController extends Controller
             'startsAt' => $c->starts_at?->toISOString(),
             'endsAt' => $c->ends_at?->toISOString(),
             'audiences' => $c->audiences ?? [],
+            'rules' => $c->rules,
+            'link' => $c->link,
+            'image' => $c->image,
+            'content' => $c->content,
+            'createdAt' => $c->created_at?->toISOString(),
+            'updatedAt' => $c->updated_at?->toISOString(),
+            'stats' => $c->stats->map(fn ($s) => [
+                'device' => $s->device,
+                'views' => (int) $s->views,
+                'clicks' => (int) $s->clicks,
+                'closes' => (int) $s->closes,
+                'updatedAt' => $s->updated_at?->toISOString(),
+            ])->values()->all(),
         ])->values()->all();
 
         return response()->json([

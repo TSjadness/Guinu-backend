@@ -29,6 +29,25 @@ class AdminUploadTest extends TestCase
             ->assertJsonStructure(['data' => ['id', 'url']]);
     }
 
+    public function test_uploaded_image_is_converted_to_webp(): void
+    {
+        Storage::fake('public');
+
+        $file = UploadedFile::fake()->image('product.jpg', 100, 100);
+
+        $response = $this->actingAs($this->admin(), 'sanctum')
+            ->postJson('/api/v1/admin/uploads', ['file' => $file])
+            ->assertCreated();
+
+        $data = $response->json('data');
+
+        $this->assertSame('image/webp', $data['mimeType']);
+        $this->assertStringEndsWith('.webp', $data['path']);
+
+        $storedPath = str_replace('/storage/', '', $data['path']);
+        Storage::disk('public')->assertExists($storedPath);
+    }
+
     public function test_upload_rejects_non_image(): void
     {
         Storage::fake('public');

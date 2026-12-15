@@ -24,7 +24,8 @@ class SavedCartController extends Controller
     {
         $request->validate([
             'couponCode' => ['nullable', 'string', 'max:24'],
-            'lines' => ['required', 'array', 'max:50'],
+            // present (não required): sacola vazia é válida (limpar o carrinho salvo).
+            'lines' => ['present', 'array', 'max:50'],
             'lines.*.variantId' => ['required', 'uuid'],
             'lines.*.productId' => ['required', 'uuid'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:10'],
@@ -60,7 +61,7 @@ class SavedCartController extends Controller
     {
         $request->validate([
             'couponCode' => ['nullable', 'string', 'max:24'],
-            'lines' => ['required', 'array'],
+            'lines' => ['present', 'array'],
             'lines.*.variantId' => ['required', 'uuid'],
             'lines.*.productId' => ['required', 'uuid'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:10'],
@@ -72,8 +73,15 @@ class SavedCartController extends Controller
 
         foreach ($request->lines as $line) {
             if (isset($existing[$line['variantId']])) {
-                $newQty = min($existing[$line['variantId']]->qty + $line['qty'], 10);
-                $existing[$line['variantId']]->update(['qty' => $newQty]);
+                // Mescla = MAIOR quantidade (não soma): mesmo item nas duas sacolas quase
+                // sempre significa uma peça. Soma tornava o merge não idempotente e a sacola
+                // crescia a cada recarga (AccountSync mescla a cada montagem).
+                $newQty = min(max((int) $existing[$line['variantId']]->qty, (int) $line['qty']), 10);
+                // saved_cart_lines tem PK composta (customer_id + variant_id), sem `id`:
+                // atualiza por query, pois o update da instância usaria `where id is null`.
+                SavedCartLine::where('customer_id', $customer->id)
+                    ->where('variant_id', $line['variantId'])
+                    ->update(['qty' => $newQty]);
             } else {
                 SavedCartLine::create([
                     'customer_id' => $customer->id,

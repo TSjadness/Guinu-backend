@@ -19,7 +19,7 @@ use App\Models\Product;
 use App\Services\Cart\CartPricingService;
 use App\Services\Catalog\SettingsService;
 use App\Services\Inventory\InventoryService;
-use App\Services\Payment\PaymentMockService;
+use App\Services\Payment\PaymentService;
 use App\Services\Shipping\ShippingService;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +68,16 @@ class OrderService
         // 4+5. Shipping quote + UF check (outside transaction)
         $address = $data['address'];
         $zip = preg_replace('/\D/', '', $address['zipCode']);
-        $shippingQuote = ShippingService::quote($zip, $data['lines'], 0);
+
+        // Frete grátis depende do subtotal (com desconto). Precifica uma vez sem
+        // frete para obter o subtotal — mesmo passo do preview —, senão a cotação
+        // (subtotal 0) nunca concede frete grátis e o total diverge (TOTAL_CHANGED).
+        $couponCode = $data['couponCode'] ?? null;
+        $customerKey = $user?->id ?? strtolower($data['customer']['email']);
+        $preSubtotal = CartPricingService::price($data['lines'], $couponCode, 0, false, 'retail', $customerKey);
+        $freeShippingSubtotal = (int) $preSubtotal['subtotalCents'] - (int) $preSubtotal['discountCents'];
+
+        $shippingQuote = ShippingService::quote($zip, $data['lines'], $freeShippingSubtotal);
 
         $quotedState = strtoupper($shippingQuote['destination']['state']);
         $addressState = strtoupper($address['state']);
@@ -92,7 +101,10 @@ class OrderService
             $customerData = $data['customer'];
             $couponCode = $data['couponCode'] ?? null;
             $installments = (int) ($data['payment']['installments'] ?? 1);
-            $card = $data['payment']['card'] ?? null;
+            $paymentContext = [
+                'cardToken' => $data['payment']['cardToken'] ?? null,
+                'paymentMethodId' => $data['payment']['paymentMethodId'] ?? null,
+            ];
 
             $customerKey = $user?->id ?? strtolower($customerData['email']);
 
@@ -263,13 +275,13 @@ class OrderService
             ]);
 
             // Create payment record (pending)
-            $payment = PaymentMockService::create($order, $paymentMethod, $card, $installments);
+            $payment = PaymentService::create($order, $paymentMethod, $installments);
 
-            return ['order' => $order, 'payment' => $payment, 'card' => $card];
+            return ['order' => $order, 'payment' => $payment, 'paymentContext' => $paymentContext];
         });
 
-        // After commit: simulate card decision
-        PaymentMockService::simulate($result['payment'], $paymentMethod, $result['card']);
+        // After commit: send the payment to the gateway (Mercado Pago).
+        PaymentService::process($result['payment'], $paymentMethod, $result['paymentContext']);
 
         $order = $result['order']->fresh(['items', 'payment']);
 

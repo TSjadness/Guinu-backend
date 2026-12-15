@@ -62,7 +62,7 @@ class SettingsService
     private static function defaultPayments(): array
     {
         return [
-            'enabledMethods' => ['pix', 'credit_card', 'debit_card'],
+            'enabledMethods' => ['pix', 'credit_card'],
             'pixDiscountPercent' => 5,
             'pixExpirationMinutes' => 30,
             'cardReservationMinutes' => 15,
@@ -70,14 +70,30 @@ class SettingsService
             'interestFreeInstallments' => 3,
             'monthlyInterestPercent' => 2.49,
             'minInstallmentCents' => 5000,
+            // Gateway Mercado Pago. Credenciais (accessToken/webhookSecret) são
+            // cifradas em repouso; a publicKey fica em claro (usada no frontend).
+            'gateway' => [
+                'provider' => 'mercadopago',
+                'environment' => 'sandbox',
+                'publicKey' => null,
+                'accessToken' => null,
+                'webhookSecret' => null,
+            ],
         ];
     }
 
     private static function defaultShipping(): array
     {
         return [
-            // 'demo' = tabela interna | 'auto' = SuperFrete quando SUPERFRETE_TOKEN existir, senão demo
+            // Transportadora ativa: 'superfrete' | 'melhorenvio' | 'demo' (tabela interna)
+            // | 'auto' (SuperFrete quando houver token, senão demo). 'provider' é
+            // mantido por compatibilidade com configs antigas.
+            'carrier' => 'auto',
             'provider' => 'auto',
+            'carriers' => [
+                'superfrete' => ['environment' => 'sandbox', 'token' => null, 'webhookSecret' => null],
+                'melhorenvio' => ['environment' => 'sandbox', 'token' => null, 'webhookSecret' => null],
+            ],
             'origin' => [
                 'name' => 'Guinnu Atacadão',
                 'zipCode' => '01153000',

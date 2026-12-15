@@ -13,7 +13,7 @@ class AdminReviewService
 {
     public static function listReviews(array $params): LengthAwarePaginator
     {
-        $q = Review::with(['product:id,name,slug', 'customer:id,name,email'])
+        $q = Review::with(['product:id,name,slug', 'product.images', 'customer:id,name,email', 'order:id,number'])
             ->orderBy('created_at', 'desc');
 
         if (! empty($params['q'])) {

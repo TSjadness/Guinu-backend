@@ -44,8 +44,12 @@ class AdminCustomerService
 
     public static function getCustomer(string $id): Customer
     {
-        return Customer::with(['addresses', 'orders' => fn ($q) => $q->latest()->limit(10)])
-            ->findOrFail($id);
+        return Customer::with([
+            'addresses',
+            'orders' => fn ($q) => $q->withSum('items as items_count', 'qty')->latest()->limit(20),
+            'reviews' => fn ($q) => $q->latest(),
+            'returnRequests' => fn ($q) => $q->latest(),
+        ])->findOrFail($id);
     }
 
     public static function saveNotes(string $id, string $notes): Customer
@@ -94,7 +98,10 @@ class AdminCustomerService
     {
         $min = static::getRecurringMinOrders();
 
-        $customer = Customer::with(['orders' => fn ($q) => $q->latest()->limit(10)])
+        $customer = Customer::with([
+            'addresses',
+            'orders' => fn ($q) => $q->with('items')->latest()->limit(50),
+        ])
             ->where('stats_orders_count', '>=', $min)
             ->findOrFail($id);
 

@@ -3,10 +3,7 @@
 namespace App\Http\Requests\Order;
 
 use App\Rules\BrPhone;
-use App\Rules\CardExpiry;
 use App\Rules\Cpf;
-use App\Rules\Luhn;
-use App\Rules\SupportedCardBrand;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,8 +11,7 @@ class PlaceOrderRequest extends FormRequest
 {
     public function rules(): array
     {
-        $paymentMethod = $this->input('payment.method');
-        $isCard = in_array($paymentMethod, ['credit_card', 'debit_card']);
+        $isCard = $this->input('payment.method') === 'credit_card';
 
         return [
             'idempotencyKey' => ['required', 'string', 'min:8', 'max:80'],
@@ -42,13 +38,13 @@ class PlaceOrderRequest extends FormRequest
 
             'shippingMethod' => ['required', 'string', Rule::in(['pac', 'sedex'])],
 
-            'payment.method' => ['required', 'string', Rule::in(['pix', 'credit_card', 'debit_card'])],
+            'payment.method' => ['required', 'string', Rule::in(['pix', 'credit_card'])],
             'payment.installments' => ['nullable', 'integer', 'min:1', 'max:24'],
 
-            'payment.card.number' => [$isCard ? 'required' : 'nullable', 'string', new Luhn, new SupportedCardBrand],
-            'payment.card.holderName' => [$isCard ? 'required' : 'nullable', 'string', 'max:80', 'regex:/\S+\s+\S+/'],
-            'payment.card.expiry' => [$isCard ? 'required' : 'nullable', 'string', new CardExpiry],
-            'payment.card.cvv' => [$isCard ? 'required' : 'nullable', 'string', 'regex:/^\d{3,4}$/'],
+            // Checkout transparente: o frontend tokeniza o cartão via MP.js (public
+            // key) e envia apenas o token + a bandeira — o PAN nunca chega na API.
+            'payment.cardToken' => [$isCard ? 'required' : 'nullable', 'string', 'max:255'],
+            'payment.paymentMethodId' => [$isCard ? 'required' : 'nullable', 'string', 'max:40'],
         ];
     }
 
@@ -61,7 +57,7 @@ class PlaceOrderRequest extends FormRequest
             'address.state.size' => 'UF inválida.',
             'shippingMethod.in' => 'Escolha a forma de entrega.',
             'payment.method.in' => 'Meio de pagamento indisponível.',
-            'payment.card.holderName.regex' => 'Informe o nome como está no cartão.',
+            'payment.cardToken.required' => 'Não foi possível validar os dados do cartão.',
             'acceptTerms.accepted' => 'É preciso aceitar os termos de compra.',
             'lines.required' => 'Sua sacola está vazia.',
             'lines.min' => 'Sua sacola está vazia.',

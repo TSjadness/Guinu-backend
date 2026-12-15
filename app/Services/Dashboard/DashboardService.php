@@ -2,12 +2,14 @@
 
 namespace App\Services\Dashboard;
 
+use App\Enums\Channel;
 use App\Enums\OrderStatus;
 use App\Enums\ReturnStatus;
 use App\Enums\ReturnType;
 use App\Enums\ReviewStatus;
 use App\Models\InventoryItem;
 use App\Models\Order;
+use App\Models\ProductVariant;
 use App\Models\ReturnRequest;
 use App\Models\Review;
 use Carbon\Carbon;
@@ -32,8 +34,12 @@ class DashboardService
         $topProducts = static::getTopProducts($from, $now);
         $lowStock = static::getLowStock();
         $recentOrders = static::getRecentOrders();
+        $channels = static::getChannels($from, $now);
 
         return [
+            'range' => $range,
+            'from' => $from->utc()->toISOString(),
+            'to' => $now->utc()->toISOString(),
             'kpis' => [
                 'revenueCents' => ['value' => $kpis['revenueCents'], 'prev' => $prevKpis['revenueCents']],
                 'orders' => ['value' => $kpis['orders'], 'prev' => $prevKpis['orders']],
@@ -42,6 +48,7 @@ class DashboardService
                 'refundsCents' => ['value' => $kpis['refundsCents'], 'prev' => $prevKpis['refundsCents']],
             ],
             'days' => $days,
+            'channels' => $channels,
             'pipeline' => $pipeline,
             'pending' => $pending,
             'topProducts' => $topProducts,
@@ -159,9 +166,25 @@ class DashboardService
             ->all();
     }
 
+    private static function getChannels(Carbon $from, Carbon $to): array
+    {
+        $rows = Order::whereBetween('paid_at', [$from->utc(), $to->utc()])
+            ->whereNotIn('status', [OrderStatus::Canceled->value])
+            ->where('is_exchange_replacement', false)
+            ->selectRaw('channel, SUM(total_cents) as total')
+            ->groupBy('channel')
+            ->pluck('total', 'channel')
+            ->all();
+
+        return [
+            'retailCents' => (int) ($rows[Channel::Retail->value] ?? 0),
+            'wholesaleCents' => (int) ($rows[Channel::Wholesale->value] ?? 0),
+        ];
+    }
+
     private static function getLowStock(): array
     {
-        $rows = InventoryItem::with(['variant.product'])
+        $rows = InventoryItem::with(['variant.product.colors'])
             ->whereRaw('on_hand - reserved <= min_stock')
             ->whereHas('variant', fn ($q) => $q->where('active', true))
             ->orderByRaw('on_hand - reserved ASC')
@@ -172,13 +195,28 @@ class DashboardService
             'total' => InventoryItem::whereRaw('on_hand - reserved <= min_stock')->whereHas('variant', fn ($q) => $q->where('active', true))->count(),
             'rows' => $rows->map(fn ($inv) => [
                 'variantId' => $inv->variant_id,
+                'productId' => $inv->variant?->product_id,
                 'sku' => $inv->sku,
                 'productName' => $inv->variant?->product?->name,
+                'variantLabel' => static::variantLabel($inv->variant),
+                'onHand' => (int) $inv->on_hand,
                 'available' => $inv->available,
                 'minStock' => $inv->min_stock,
                 'level' => $inv->available <= 0 ? 'out' : 'low',
             ])->all(),
         ];
+    }
+
+    /** Rótulo "Cor · Tamanho" da variação (cor pelo nome, quando disponível). */
+    private static function variantLabel(?ProductVariant $variant): string
+    {
+        if (! $variant) {
+            return '';
+        }
+
+        $color = $variant->product?->colors->firstWhere('code', $variant->color_code)?->name ?? $variant->color_code;
+
+        return trim(trim((string) $color).' · '.trim((string) $variant->size), ' ·');
     }
 
     private static function getRecentOrders(): array
@@ -190,6 +228,7 @@ class DashboardService
             ->map(fn ($o) => [
                 'id' => $o->id,
                 'number' => $o->number,
+                'channel' => $o->channel->value,
                 'customerName' => $o->customer_name,
                 'status' => $o->status->value,
                 'totalCents' => $o->total_cents,

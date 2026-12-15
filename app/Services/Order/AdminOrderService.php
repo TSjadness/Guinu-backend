@@ -20,7 +20,7 @@ class AdminOrderService
 {
     public static function listOrders(array $filters = []): LengthAwarePaginator
     {
-        $q = Order::with(['payment'])->orderByDesc('created_at');
+        $q = Order::with(['payment'])->withSum('items', 'qty')->orderByDesc('created_at');
 
         if (! empty($filters['q'])) {
             $search = $filters['q'];
@@ -119,7 +119,12 @@ class AdminOrderService
             throw DomainException::businessRule('Devoluções passam pelo fluxo de troca e devolução.');
         }
 
-        if (! $order->status->canTransitionTo($toStatus)) {
+        // Cancelamento composto (D-18): pedidos em preparação ou prontos podem ser
+        // cancelados direto; a reserva de estoque é liberada em OrderService::cancelOrder.
+        $compositeCancel = $toStatus === OrderStatus::Canceled
+            && in_array($order->status, [OrderStatus::InPreparation, OrderStatus::ReadyToShip], strict: true);
+
+        if (! $compositeCancel && ! $order->status->canTransitionTo($toStatus)) {
             throw DomainException::invalidTransition($order->status->label(), $toStatus->label());
         }
 
@@ -151,16 +156,16 @@ class AdminOrderService
                     $shipment->update([
                         'tracking_code' => $trackingCode,
                         'status' => 'posted',
-                        'shipped_at' => now(),
                     ]);
                 } else {
                     Shipment::create([
                         'order_id' => $order->id,
+                        'method' => $order->shipping_method?->value ?? 'pac',
+                        'carrier' => 'Correios',
                         'tracking_code' => $trackingCode,
                         'status' => 'posted',
-                        'shipped_at' => now(),
-                        'carrier' => 'Correios',
                         'price_cents' => $order->shipping_cents,
+                        'deadline_days' => $order->shipping_deadline_days ?? 0,
                     ]);
                 }
             }

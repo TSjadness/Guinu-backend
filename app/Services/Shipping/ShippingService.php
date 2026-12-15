@@ -4,6 +4,7 @@ namespace App\Services\Shipping;
 
 use App\Models\ProductVariant;
 use App\Services\Catalog\SettingsService;
+use App\Services\Shipping\Contracts\ShippingCarrier;
 use App\Services\ZipCode\ZipCodeService;
 use DomainException;
 use Illuminate\Support\Facades\Log;
@@ -11,18 +12,6 @@ use Throwable;
 
 class ShippingService
 {
-    /** Mapeia o código interno de método → código de serviço da SuperFrete. */
-    private const SUPERFRETE_SERVICE_IDS = [
-        'pac' => 1,
-        'sedex' => 2,
-    ];
-
-    /** Mapeia o id de serviço retornado pela SuperFrete → código interno. */
-    private const SUPERFRETE_METHOD_BY_ID = [
-        1 => 'pac',
-        2 => 'sedex',
-    ];
-
     /** Caixa padrão (cm/kg) usada quando não há dimensões de produto disponíveis. */
     private const DEFAULT_PACKAGE = [
         'weight' => 0.3,
@@ -74,8 +63,10 @@ class ShippingService
             fn ($method) => $method['enabled'] ?? true,
         ));
 
-        $options = static::useSuperFrete($shippingSettings)
-            ? static::superFreteOptions($destination, $lines, $methods, $handlingDays, $shippingSettings)
+        $carrier = CarrierManager::active($shippingSettings);
+
+        $options = $carrier !== null
+            ? static::carrierOptions($carrier, $destination, $lines, $methods, $handlingDays, $shippingSettings)
             : static::demoOptions($state, $methods, $handlingDays);
 
         [$options, $missingForFree] = static::applyFreeShipping($options, $state, $subtotalCents, $shippingSettings);
@@ -89,37 +80,28 @@ class ShippingService
         ];
     }
 
-    private static function useSuperFrete(array $shippingSettings): bool
-    {
-        $provider = $shippingSettings['provider'] ?? 'auto';
-
-        if ($provider === 'demo') {
-            return false;
-        }
-
-        return ! empty(config('services.superfrete.token'));
-    }
-
     /**
-     * Cota via API SuperFrete. Faz fallback para o modo demo em caso de falha.
+     * Cota via transportadora ativa. Faz fallback para o modo demo em caso de falha.
      *
      * @param  array<int,array<string,mixed>>  $methods
      * @return array<int,array<string,mixed>>
      */
-    private static function superFreteOptions(
+    private static function carrierOptions(
+        ShippingCarrier $carrier,
         array $destination,
         array $lines,
         array $methods,
         int $handlingDays,
         array $shippingSettings,
     ): array {
-        $services = collect($methods)
-            ->map(fn ($method) => self::SUPERFRETE_SERVICE_IDS[$method['method']] ?? null)
+        $serviceIds = collect($methods)
+            ->map(fn ($method) => $carrier->serviceId($method['method']))
             ->filter()
             ->unique()
-            ->implode(',');
+            ->values()
+            ->all();
 
-        if ($services === '') {
+        if ($serviceIds === []) {
             return static::demoOptions($destination['state'], $methods, $handlingDays);
         }
 
@@ -127,14 +109,17 @@ class ShippingService
         $labels = collect($methods)->keyBy('method');
 
         try {
-            $quotes = SuperFreteService::calculate(
+            $quotes = $carrier->calculate(
                 fromZip: $origin['zipCode'] ?? '01153000',
                 toZip: $destination['zipCode'],
                 package: static::buildPackage($lines),
-                services: $services,
+                serviceIds: $serviceIds,
             );
         } catch (Throwable $e) {
-            Log::warning('SuperFrete quote falhou, usando tabela demo.', ['error' => $e->getMessage()]);
+            Log::warning('Cotação da transportadora falhou, usando tabela demo.', [
+                'carrier' => $carrier->key(),
+                'error' => $e->getMessage(),
+            ]);
 
             return static::demoOptions($destination['state'], $methods, $handlingDays);
         }
@@ -142,24 +127,19 @@ class ShippingService
         $options = [];
 
         foreach ($quotes as $quote) {
-            if (($quote['has_error'] ?? false) === true) {
+            if ($quote['error'] || $quote['method'] === null) {
                 continue;
             }
 
-            $method = self::SUPERFRETE_METHOD_BY_ID[$quote['id'] ?? 0] ?? null;
-            if ($method === null) {
-                continue;
-            }
-
-            $deadline = (int) ($quote['delivery_time'] ?? 0) + $handlingDays;
+            $method = $quote['method'];
 
             $options[] = [
                 'method' => $method,
                 'label' => $labels[$method]['label'] ?? strtoupper($method),
-                'priceCents' => (int) round(((float) ($quote['price'] ?? 0)) * 100),
-                'deadlineDays' => $deadline,
+                'priceCents' => (int) round($quote['price'] * 100),
+                'deadlineDays' => $quote['deliveryTime'] + $handlingDays,
                 'free' => false,
-                'carrier' => $quote['company']['name'] ?? 'Correios',
+                'carrier' => $quote['carrier'],
             ];
         }
 

@@ -15,10 +15,11 @@ class AdminCollectionService
     public static function listCollections(): array
     {
         return Collection::withCount('products')
+            ->with('products:id')
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
-            ->map(fn ($c) => self::formatCollection($c))
+            ->map(fn ($c) => self::formatCollection($c, includeProducts: true))
             ->values()
             ->all();
     }

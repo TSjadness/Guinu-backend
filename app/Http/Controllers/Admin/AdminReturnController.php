@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\PermissionAction;
 use App\Enums\PermissionModule;
+use App\Enums\ReturnStatus;
 use App\Http\Controllers\Controller;
 use App\Services\Return\AdminReturnService;
 use App\Support\AdminAbility;
@@ -19,18 +20,30 @@ class AdminReturnController extends Controller
 
         $returns = AdminReturnService::listReturns($request->query());
 
-        return response()->json(['data' => $returns->map(fn ($r) => [
-            'id' => $r->id,
-            'orderId' => $r->order_id,
-            'orderNumber' => $r->order_number,
-            'customerId' => $r->customer_id,
-            'type' => $r->type->value,
-            'status' => $r->status->value,
-            'reason' => $r->reason,
-            'awaitingCustomer' => $r->awaiting_customer,
-            'refundCents' => $r->refund_cents,
-            'createdAt' => $r->created_at->toISOString(),
-        ])->all()]);
+        $open = [ReturnStatus::Requested->value, ReturnStatus::Approved->value, ReturnStatus::Received->value];
+
+        return response()->json(['data' => $returns->map(function ($r) use ($open) {
+            $lastMessage = $r->messages->sortBy('at')->last();
+
+            return [
+                'id' => $r->id,
+                'orderId' => $r->order_id,
+                'orderNumber' => $r->order_number,
+                'customerId' => $r->customer_id,
+                'customerName' => $r->order?->customer_name ?? '—',
+                'type' => $r->type->value,
+                'status' => $r->status->value,
+                'reason' => $r->reason,
+                'unitsCount' => (int) $r->items->sum('qty'),
+                'awaitingCustomer' => $r->awaiting_customer,
+                'customerReplied' => $lastMessage !== null && $lastMessage->from_party === 'customer' && in_array($r->status->value, $open, true),
+                'hasReplacement' => $r->replacement_order_id !== null,
+                'photosCount' => $r->photos->count() + $r->messages->sum(fn ($m) => $m->photos->count()),
+                'refundCents' => $r->refund_cents,
+                'createdAt' => $r->created_at->toISOString(),
+                'updatedAt' => $r->updated_at->toISOString(),
+            ];
+        })->all()]);
     }
 
     /** Exibir detalhes de uma solicitação de devolução. */
@@ -66,13 +79,14 @@ class AdminReturnController extends Controller
                 'authorName' => $m->author_name,
                 'text' => $m->text,
                 'requestsInfo' => $m->requests_info,
+                'photos' => $m->photos->map(fn ($p) => $p->src)->all(),
                 'at' => $m->at->toISOString(),
             ])->all(),
             'history' => $return->history->map(fn ($h) => [
                 'status' => $h->status,
                 'note' => $h->note,
                 'actorName' => $h->actor_name,
-                'at' => $h->at,
+                'at' => $h->at?->toISOString(),
             ])->all(),
         ]]);
     }
@@ -154,7 +168,7 @@ class AdminReturnController extends Controller
             'id' => $message->id,
             'fromParty' => $message->from_party,
             'text' => $message->text,
-            'at' => $message->at->toISOString(),
+            'at' => ($message->at ?? now())->toISOString(),
         ]], 201);
     }
 

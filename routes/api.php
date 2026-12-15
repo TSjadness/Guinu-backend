@@ -35,12 +35,14 @@ use App\Http\Controllers\Admin\MediaController;
 use App\Http\Controllers\Admin\NavCountsController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Admin\PaymentSettingsController;
 use App\Http\Controllers\Admin\PolicyController;
 use App\Http\Controllers\Admin\PrivacyAdminController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\RecurringCustomerController;
 use App\Http\Controllers\Admin\ReviewAdminController;
 use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\ShippingSettingsController;
 use App\Http\Controllers\Admin\SizeTableController;
 use App\Http\Controllers\Admin\StoreDestinationController;
 use App\Http\Controllers\Admin\StoreSettingsController;
@@ -56,10 +58,12 @@ use App\Http\Controllers\Auth\MeController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Cart\CartPreviewController;
+use App\Http\Controllers\Catalog\CatalogSnapshotController;
 use App\Http\Controllers\Catalog\CategoriesListController;
 use App\Http\Controllers\Catalog\CategoryProductsController;
 use App\Http\Controllers\Catalog\CollectionProductsController;
 use App\Http\Controllers\Catalog\CollectionsListController;
+use App\Http\Controllers\Catalog\CouponLookupController;
 use App\Http\Controllers\Catalog\FitController;
 use App\Http\Controllers\Catalog\HomeController;
 use App\Http\Controllers\Catalog\NavigationController;
@@ -76,7 +80,9 @@ use App\Http\Controllers\Order\OrderCancelController;
 use App\Http\Controllers\Order\OrderReceiptController;
 use App\Http\Controllers\Order\PaymentSimulationController;
 use App\Http\Controllers\Order\PlaceOrderController;
+use App\Http\Controllers\Payment\MercadoPagoWebhookController;
 use App\Http\Controllers\Shipping\QuoteController;
+use App\Http\Controllers\Shipping\ShippingWebhookController;
 use App\Http\Controllers\ZipCode\ZipCodeController;
 use Illuminate\Support\Facades\Route;
 
@@ -86,6 +92,9 @@ Route::get('/ping', fn () => ['status' => 'ok']);
 Route::middleware('throttle:120,1')->group(function (): void {
     Route::get('/home', HomeController::class);
     Route::get('/navigation', NavigationController::class);
+
+    // Snapshot completo do catálogo (consumido pelo frontend no provedor "api").
+    Route::get('/catalog/snapshot', CatalogSnapshotController::class);
 
     Route::get('/products/suggest', ProductSuggestController::class);
     Route::get('/products/{slug}', ProductShowController::class)->where('slug', '[a-z0-9-]+');
@@ -113,6 +122,17 @@ Route::post('/contact', ContactController::class)->middleware('throttle:3,1');
 Route::post('/shipping/quote', QuoteController::class)->middleware('throttle:30,1');
 Route::get('/zip-codes/{cep}', ZipCodeController::class)->middleware('throttle:60,1');
 
+// Webhooks das transportadoras (autenticados por assinatura HMAC no corpo, não por token).
+// Rota genérica por transportadora + alias legado da SuperFrete.
+Route::post('/webhooks/shipping/{carrier}', ShippingWebhookController::class)->middleware('throttle:120,1');
+Route::post('/webhooks/superfrete', ShippingWebhookController::class)->middleware('throttle:120,1');
+
+// Webhook de pagamento do Mercado Pago (fechado por assinatura HMAC no header).
+Route::match(['get', 'post'], '/webhooks/mercadopago', MercadoPagoWebhookController::class)->middleware('throttle:120,1');
+
+// Consulta pública de cupom por código (sacola aplica o desconto localmente).
+Route::get('/coupons/{code}', CouponLookupController::class)->middleware('throttle:60,1');
+
 // Auth — public
 Route::prefix('auth')->group(function (): void {
     Route::post('/register', RegisterController::class)->middleware('throttle:10,1');
@@ -135,7 +155,7 @@ Route::post('/orders/{id}/cancel', OrderCancelController::class)->middleware('th
 Route::post('/orders/{id}/payment-simulation', PaymentSimulationController::class);
 
 // Checkout — public
-Route::get('/checkout/email-has-account', EmailHasAccountController::class)->middleware('throttle:10,1');
+Route::get('/checkout/email-has-account', EmailHasAccountController::class)->middleware('throttle:30,1');
 
 // Auth — authenticated
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -213,7 +233,10 @@ Route::middleware(['auth:sanctum', 'admin.role'])->prefix('admin')->group(functi
     // Deliveries & Shipments
     Route::get('/deliveries', [DeliveryController::class, 'index']);
     Route::post('/deliveries/ship', [DeliveryController::class, 'ship']);
+    Route::post('/deliveries/ship-bulk', [DeliveryController::class, 'shipBulk']);
+    Route::post('/deliveries/labels', [DeliveryController::class, 'labelsBulk']);
     Route::post('/shipments/{id}/advance', [ShipmentController::class, 'advance']);
+    Route::post('/shipments/{id}/label', [ShipmentController::class, 'label']);
     Route::patch('/shipments/{id}', [ShipmentController::class, 'update']);
 
     // Returns
@@ -397,6 +420,16 @@ Route::middleware(['auth:sanctum', 'admin.role'])->prefix('admin')->group(functi
     // Store settings
     Route::get('/settings/store', [StoreSettingsController::class, 'show']);
     Route::put('/settings/store', [StoreSettingsController::class, 'update']);
+
+    // Payment settings (gateway Mercado Pago + meios/parcelamento)
+    Route::get('/settings/payment', [PaymentSettingsController::class, 'show']);
+    Route::put('/settings/payment', [PaymentSettingsController::class, 'update']);
+    Route::post('/settings/payment/test', [PaymentSettingsController::class, 'test']);
+
+    // Shipping settings (transportadora ativa + credenciais)
+    Route::get('/settings/shipping', [ShippingSettingsController::class, 'show']);
+    Route::put('/settings/shipping', [ShippingSettingsController::class, 'update']);
+    Route::post('/settings/shipping/test', [ShippingSettingsController::class, 'test']);
 
     // Admin me (profile / preferences / password)
     Route::put('/me/profile', [AdminMeController::class, 'updateProfile']);

@@ -43,7 +43,7 @@ class AdminPrivacyTest extends TestCase
             ->assertNoContent();
 
         $customer->refresh();
-        $this->assertEquals('Usuário Anonimizado', $customer->name);
+        $this->assertEquals('Cliente anonimizado', $customer->name);
         $this->assertNotNull($customer->anonymized_at);
     }
 

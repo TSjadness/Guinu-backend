@@ -32,4 +32,22 @@ enum PaymentStatus: string
             default => false,
         };
     }
+
+    /**
+     * Mapeia um status da API do Mercado Pago para o status interno.
+     *
+     * Estados MP: approved, pending, in_process, rejected, cancelled,
+     * refunded, charged_back, in_mediation, authorized.
+     */
+    public static function fromMercadoPago(string $mpStatus): self
+    {
+        return match ($mpStatus) {
+            'approved', 'authorized' => self::Approved,
+            'in_process', 'in_mediation' => self::Processing,
+            'rejected' => self::Refused,
+            'cancelled', 'charged_back' => self::Canceled,
+            'refunded' => self::Refunded,
+            default => self::Pending,
+        };
+    }
 }

@@ -19,7 +19,10 @@ class AdminCouponService
         $q = Coupon::withCount([
             'usages as reserved_count' => fn ($q) => $q->where('status', 'reserved'),
             'usages as confirmed_count' => fn ($q) => $q->where('status', 'confirmed'),
-        ])->orderBy('created_at', 'desc');
+        ])
+            ->withSum(['usages as discounted_cents' => fn ($q) => $q->where('status', 'confirmed')], 'discount_cents')
+            ->with(['categories:id,name', 'collections:id,name'])
+            ->orderBy('created_at', 'desc');
 
         if (! empty($params['q'])) {
             $term = '%'.mb_strtoupper(trim($params['q'])).'%';
@@ -178,11 +181,11 @@ class AdminCouponService
     public static function getScopeOptions(): array
     {
         return [
-            'categories' => Category::select('id', 'name', 'parent_id')->orderBy('name')->get()
-                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'parentId' => $c->parent_id])
+            'categories' => Category::select('id', 'name', 'parent_id', 'rule', 'sort_order')->orderBy('sort_order')->orderBy('name')->get()
+                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'parentId' => $c->parent_id, 'rule' => $c->rule, 'sortOrder' => (int) $c->sort_order])
                 ->values()->all(),
-            'collections' => Collection::select('id', 'name')->where('status', 'active')->orderBy('name')->get()
-                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])
+            'collections' => Collection::select('id', 'name', 'sort_order')->where('status', 'active')->orderBy('sort_order')->orderBy('name')->get()
+                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'sortOrder' => (int) $c->sort_order])
                 ->values()->all(),
             'products' => Product::select('id', 'name', 'sku_base')->where('status', 'active')->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'skuBase' => $p->sku_base])
@@ -210,6 +213,7 @@ class AdminCouponService
             'combinableWithPromotions' => $c->combinable_with_promotions,
             'status' => $c->status?->value,
             'state' => self::deriveCouponState($c),
+            'discountedCents' => (int) ($c->discounted_cents ?? 0),
             'usage' => [
                 'reserved' => $c->reserved_count ?? 0,
                 'confirmed' => $c->confirmed_count ?? 0,
@@ -219,13 +223,19 @@ class AdminCouponService
             'updatedAt' => $c->updated_at?->toISOString(),
         ];
 
-        if ($full && $c->relationLoaded('categories')) {
+        if ($c->relationLoaded('categories')) {
             $data['categoryIds'] = $c->categories->pluck('id')->all();
             $data['collectionIds'] = $c->collections->pluck('id')->all();
-            $data['productIds'] = $c->products->pluck('id')->all();
             $data['scope'] = array_merge(
                 $c->categories->map(fn ($x) => ['type' => 'category', 'id' => $x->id, 'name' => $x->name])->all(),
                 $c->collections->map(fn ($x) => ['type' => 'collection', 'id' => $x->id, 'name' => $x->name])->all(),
+            );
+        }
+
+        if ($full && $c->relationLoaded('products')) {
+            $data['productIds'] = $c->products->pluck('id')->all();
+            $data['scope'] = array_merge(
+                $data['scope'] ?? [],
                 $c->products->map(fn ($x) => ['type' => 'product', 'id' => $x->id, 'name' => $x->name])->all(),
             );
         }

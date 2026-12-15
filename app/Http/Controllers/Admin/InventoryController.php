@@ -21,20 +21,31 @@ class InventoryController extends Controller
 
         $items = AdminInventoryService::listInventory($request->query());
 
-        return response()->json(['data' => $items->map(fn ($inv) => [
-            'variantId' => $inv->variant_id,
-            'sku' => $inv->sku,
-            'productId' => $inv->product_id,
-            'productName' => $inv->variant?->product?->name,
-            'colorName' => $inv->variant?->color_name,
-            'size' => $inv->variant?->size,
-            'onHand' => $inv->on_hand,
-            'reserved' => $inv->reserved,
-            'available' => $inv->available,
-            'minStock' => $inv->min_stock,
-            'active' => $inv->active,
-            'level' => $inv->available <= 0 ? 'out' : ($inv->available <= $inv->min_stock ? 'low' : 'ok'),
-        ])->all()]);
+        return response()->json(['data' => $items->map(function ($inv) {
+            $variant = $inv->variant;
+            $product = $variant?->product;
+            $color = $product?->colors->firstWhere('code', $variant?->color_code);
+            $image = $product?->images->firstWhere('color_code', $variant?->color_code)?->src
+                ?? $product?->images->sortBy('sort_order')->first()?->src;
+
+            return [
+                'variantId' => $inv->variant_id,
+                'sku' => $inv->sku,
+                'productId' => $inv->product_id,
+                'productName' => $product?->name,
+                'colorName' => $color?->name ?? $variant?->color_code,
+                'colorHex' => $color?->hex,
+                'size' => $variant?->size,
+                'image' => $image,
+                'onHand' => $inv->on_hand,
+                'reserved' => $inv->reserved,
+                'available' => $inv->available,
+                'minStock' => $inv->min_stock,
+                'active' => (bool) ($variant?->active ?? true),
+                'level' => $inv->available <= 0 ? 'out' : ($inv->available <= $inv->min_stock ? 'low' : 'ok'),
+                'updatedAt' => $inv->updated_at?->toISOString(),
+            ];
+        })->all()]);
     }
 
     /** Listar movimentos de estoque de uma variante. */
@@ -124,7 +135,7 @@ class InventoryController extends Controller
         return response()->json(['data' => [
             'variantId' => $inv->variant_id,
             'minStock' => $inv->min_stock,
-            'active' => $inv->active,
+            'active' => (bool) ($inv->variant?->active ?? true),
         ]]);
     }
 

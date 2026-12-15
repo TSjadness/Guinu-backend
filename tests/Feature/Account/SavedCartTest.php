@@ -69,6 +69,31 @@ class SavedCartTest extends TestCase
             ->assertJsonCount(2, 'data.lines');
     }
 
+    public function test_merge_keeps_max_qty_for_existing_variant(): void
+    {
+        [, $customer, $token] = $this->actingAsCustomer();
+        $product = Product::factory()->create();
+        $v = ProductVariant::factory()->create(['product_id' => $product->id]);
+
+        $this->withToken($token)->putJson('/api/v1/account/cart', [
+            'lines' => [['variantId' => $v->id, 'productId' => $product->id, 'qty' => 2]],
+        ])->assertOk();
+
+        // Mesma variação: o merge mantém a MAIOR quantidade (não soma) — idempotente
+        // a cada recarga. Tabela tem PK composta (sem `id`): atualiza por query.
+        $this->withToken($token)->postJson('/api/v1/account/cart/merge', [
+            'lines' => [['variantId' => $v->id, 'productId' => $product->id, 'qty' => 3]],
+        ])->assertOk()
+            ->assertJsonCount(1, 'data.lines')
+            ->assertJsonPath('data.lines.0.qty', 3);
+
+        // Recarga: mesma sacola local não aumenta a salva (idempotência).
+        $this->withToken($token)->postJson('/api/v1/account/cart/merge', [
+            'lines' => [['variantId' => $v->id, 'productId' => $product->id, 'qty' => 3]],
+        ])->assertOk()
+            ->assertJsonPath('data.lines.0.qty', 3);
+    }
+
     public function test_requires_authentication(): void
     {
         $this->getJson('/api/v1/account/cart')->assertStatus(401);

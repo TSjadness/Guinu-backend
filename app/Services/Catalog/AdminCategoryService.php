@@ -14,7 +14,8 @@ class AdminCategoryService
 {
     public static function listCategories(): array
     {
-        return Category::with('children:id,name,slug,parent_id,sort_order,status')
+        return Category::withCount('products')
+            ->with(['children' => fn ($q) => $q->withCount('products')->orderBy('sort_order')->orderBy('name')])
             ->whereNull('parent_id')
             ->orderBy('sort_order')
             ->orderBy('name')
@@ -153,6 +154,7 @@ class AdminCategoryService
             'sortOrder' => $c->sort_order,
             'status' => $c->status?->value,
             'rule' => $c->rule,
+            'productCount' => $c->products_count ?? 0,
             'seo' => [
                 'title' => $c->seo_title,
                 'description' => $c->seo_description,

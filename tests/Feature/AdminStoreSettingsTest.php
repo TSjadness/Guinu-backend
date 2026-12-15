@@ -36,7 +36,7 @@ class AdminStoreSettingsTest extends TestCase
             ->putJson('/api/v1/admin/settings/store', [
                 'checkout' => ['guestCheckout' => true],
             ])
-            ->assertNoContent();
+            ->assertOk();
 
         $settings = Settings::find('main');
         $this->assertTrue($settings->checkout['guestCheckout']);

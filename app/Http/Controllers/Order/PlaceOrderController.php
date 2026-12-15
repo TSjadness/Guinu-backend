@@ -30,6 +30,8 @@ class PlaceOrderController extends Controller
         if ($payment?->pix_code) {
             $paymentData['pixCode'] = $payment->pix_code;
             $paymentData['pixExpiresAt'] = $payment->pix_expires_at?->toISOString();
+            $paymentData['pixQrCodeBase64'] = $payment->gateway_payload['qrCodeBase64'] ?? null;
+            $paymentData['ticketUrl'] = $payment->gateway_payload['ticketUrl'] ?? null;
         }
 
         if ($payment?->card_last4) {

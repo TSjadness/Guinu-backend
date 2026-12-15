@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
 
 class ShipmentService
 {
+    /** Valor segurado mínimo exigido pela SuperFrete (R$). */
+    private const MIN_INSURANCE_VALUE = 27.0;
+
     public static function listDeliveries(): Collection
     {
         return Shipment::with(['order'])
@@ -46,16 +49,16 @@ class ShipmentService
                 $shipment->update([
                     'tracking_code' => $trackingCode,
                     'status' => ShipmentStatus::Posted->value,
-                    'shipped_at' => now(),
                 ]);
             } else {
                 $shipment = Shipment::create([
                     'order_id' => $order->id,
-                    'tracking_code' => $trackingCode,
+                    'method' => $order->shipping_method?->value ?? 'pac',
                     'carrier' => 'Correios',
+                    'tracking_code' => $trackingCode,
                     'status' => ShipmentStatus::Posted->value,
                     'price_cents' => $order->shipping_cents,
-                    'shipped_at' => now(),
+                    'deadline_days' => $order->shipping_deadline_days ?? 0,
                 ]);
             }
 
@@ -78,15 +81,9 @@ class ShipmentService
         });
     }
 
-    /** Mapeia o método de envio interno → código de serviço da SuperFrete. */
-    private const SUPERFRETE_SERVICE_IDS = [
-        'pac' => 1,
-        'sedex' => 2,
-    ];
-
     /**
-     * Emite a etiqueta de um pedido na SuperFrete (cria → paga → rastreia → imprime)
-     * e despacha o pedido. Usa a configuração de origem em Settings::shipping.
+     * Emite a etiqueta de um pedido na transportadora ativa (cria → paga → rastreia
+     * → imprime) e despacha o pedido. Usa a origem configurada em Settings::shipping.
      */
     public static function emitLabel(string $orderId, User $actor): Shipment
     {
@@ -99,42 +96,47 @@ class ShipmentService
             throw DomainException::businessRule('Apenas pedidos prontos para envio podem ser despachados.');
         }
 
-        $service = self::SUPERFRETE_SERVICE_IDS[$order->shipping_method?->value] ?? null;
+        $carrier = CarrierManager::active();
+        if ($carrier === null) {
+            throw DomainException::businessRule('Nenhuma transportadora configurada para emissão de etiquetas.');
+        }
+
+        $service = $carrier->serviceId($order->shipping_method?->value);
         if ($service === null) {
             throw DomainException::businessRule('Método de envio do pedido não é compatível com a emissão automática.');
         }
 
-        // 1. Cria a etiqueta (status pending)
-        $label = SuperFreteService::createLabel(static::buildCartPayload($order, $service));
-        $superFreteId = $label['id'];
+        // 1. Cria a etiqueta (status pending).
+        $label = $carrier->createLabel(static::buildLabelRequest($order, $service));
+        $carrierOrderId = $label['id'];
 
-        // 2. Paga a etiqueta (checkout). O checkout debita o saldo e confirma a compra.
-        $checkout = SuperFreteService::payLabel($superFreteId);
-        $purchase = $checkout['purchase'] ?? [];
+        // 2. Paga (e gera, quando a transportadora exigir) a etiqueta.
+        $purchase = $carrier->purchaseLabels([$carrierOrderId]);
 
-        if (($checkout['success'] ?? false) !== true || ($purchase['status'] ?? null) !== 'paid') {
+        if (($purchase['success'] ?? false) !== true) {
             throw DomainException::businessRule(
-                'Pagamento da etiqueta não confirmado na SuperFrete. Verifique o saldo da carteira.',
+                'Pagamento da etiqueta não confirmado. Verifique o saldo da carteira.',
             );
         }
 
-        // 3. Dados da compra confirmada. O rastreio pode vir vazio até os Correios
-        //    atribuírem; nesse caso cai para o valido via order/info.
-        $purchasedOrder = $purchase['orders'][0] ?? [];
-        $trackingCode = ($purchasedOrder['tracking'] ?? '') ?: (SuperFreteService::orderInfo($superFreteId)['tracking'] ?? '') ?: null;
-        $labelUrl = ($purchasedOrder['print']['url'] ?? null) ?: SuperFreteService::printTag([$superFreteId]);
+        // 3. Dados da compra confirmada. O rastreio pode vir vazio até a transportadora
+        //    atribuir; nesse caso cai para a consulta por etiqueta.
+        $purchased = $purchase['orders'][0] ?? [];
+        $trackingCode = ($purchased['tracking'] ?? null) ?: $carrier->orderTracking($carrierOrderId);
+        $labelUrl = ($purchased['labelUrl'] ?? null) ?: $carrier->printTags([$carrierOrderId]);
 
-        return DB::transaction(function () use ($order, $actor, $superFreteId, $trackingCode, $labelUrl, $label) {
+        return DB::transaction(function () use ($order, $actor, $carrier, $carrierOrderId, $trackingCode, $labelUrl, $label) {
             $shipment = Shipment::where('order_id', $order->id)->first();
             $attributes = [
                 'method' => $order->shipping_method?->value,
-                'carrier' => 'SuperFrete',
+                'carrier' => $carrier->label(),
                 'status' => ShipmentStatus::Posted->value,
                 'tracking_code' => $trackingCode,
-                'superfrete_order_id' => $superFreteId,
+                // `superfrete_order_id` guarda o id da etiqueta na transportadora ativa (qualquer carrier).
+                'superfrete_order_id' => $carrierOrderId,
                 'label_url' => $labelUrl,
-                'price_cents' => (int) round(((float) ($label['price'] ?? 0)) * 100) ?: $order->shipping_cents,
-                'deadline_days' => $order->shipping_deadline_days,
+                'price_cents' => (int) round($label['price'] * 100) ?: $order->shipping_cents,
+                'deadline_days' => $order->shipping_deadline_days ?? 0,
             ];
 
             if ($shipment) {
@@ -156,7 +158,7 @@ class ShipmentService
                 'actor_name' => $actor->name,
                 'from_status' => OrderStatus::ReadyToShip->value,
                 'to_status' => OrderStatus::Shipped->value,
-                'message' => 'Etiqueta SuperFrete emitida.'.($trackingCode ? " Rastreio: {$trackingCode}" : ''),
+                'message' => "Etiqueta {$carrier->label()} emitida.".($trackingCode ? " Rastreio: {$trackingCode}" : ''),
             ]);
 
             return $shipment;
@@ -164,11 +166,12 @@ class ShipmentService
     }
 
     /**
-     * Monta o corpo da emissão (POST /api/v0/cart) a partir do pedido.
+     * Monta o corpo normalizado da emissão a partir do pedido. Cada driver adapta
+     * essa forma para o payload da sua API.
      *
      * @return array<string,mixed>
      */
-    private static function buildCartPayload(Order $order, int $service): array
+    private static function buildLabelRequest(Order $order, int $service): array
     {
         $origin = SettingsService::shipping()['origin'] ?? [];
         $document = preg_replace('/\D/', '', (string) ($order->customer_cnpj ?: $order->customer_cpf));
@@ -204,7 +207,7 @@ class ShipmentService
             'from' => [
                 'name' => $origin['name'] ?? 'Guinnu Atacadão',
                 'address' => $origin['address'] ?? '',
-                'number' => (string) ($origin['number'] ?? ''),
+                'number' => (string) ($origin['number'] ?: 'S/N'),
                 'complement' => (string) ($origin['complement'] ?? ''),
                 'district' => $origin['district'] ?? 'NA',
                 'city' => $origin['city'] ?? '',
@@ -214,7 +217,7 @@ class ShipmentService
             'to' => [
                 'name' => $order->ship_recipient,
                 'address' => $order->ship_street,
-                'number' => (string) ($order->ship_number ?? ''),
+                'number' => (string) ($order->ship_number ?: 'S/N'),
                 'complement' => (string) ($order->ship_complement ?? ''),
                 'district' => $order->ship_district ?: 'NA',
                 'city' => $order->ship_city,
@@ -233,13 +236,217 @@ class ShipmentService
                 'weight' => round(max($weight, 0.3), 3),
             ],
             'options' => [
-                'insurance_value' => round($order->subtotal_cents / 100, 2),
+                'insurance_value' => round(max($order->total_cents / 100, self::MIN_INSURANCE_VALUE), 2),
                 'receipt' => false,
                 'own_hand' => false,
                 'non_commercial' => true,
             ],
             'platform' => 'Guinnu Atacadao',
         ];
+    }
+
+    /**
+     * Emite etiquetas em lote: cria cada etiqueta, paga todas num único checkout
+     * (um só débito na carteira) e despacha os pedidos. Pedidos inválidos (fora
+     * de "pronto para envio" ou com método incompatível) são ignorados e
+     * reportados. Se o checkout falhar, nada é despachado.
+     *
+     * @param  list<string>  $orderIds
+     * @return array{shipped: list<array{orderId:string,orderNumber:string,trackingCode:?string,labelUrl:?string}>, failed: list<array{orderId:string,reason:string}>, labelUrl: ?string}
+     */
+    public static function emitLabelsBulk(array $orderIds, User $actor): array
+    {
+        $ids = array_values(array_unique($orderIds));
+        $orders = Order::with('items')->whereIn('id', $ids)->get();
+
+        $failed = [];
+
+        $carrier = CarrierManager::active();
+        if ($carrier === null) {
+            throw DomainException::businessRule('Nenhuma transportadora configurada para emissão de etiquetas.');
+        }
+
+        /** @var array<string,array{order:Order,price:float}> $created indexado pelo id da etiqueta */
+        $created = [];
+
+        foreach ($ids as $id) {
+            if (! $orders->firstWhere('id', $id)) {
+                $failed[] = ['orderId' => $id, 'reason' => 'Pedido não encontrado.'];
+            }
+        }
+
+        foreach ($orders as $order) {
+            $service = $carrier->serviceId($order->shipping_method?->value);
+
+            if ($order->status !== OrderStatus::ReadyToShip) {
+                $failed[] = ['orderId' => $order->id, 'reason' => 'Pedido não está pronto para envio.'];
+
+                continue;
+            }
+
+            if ($service === null) {
+                $failed[] = ['orderId' => $order->id, 'reason' => 'Método de envio incompatível com a emissão automática.'];
+
+                continue;
+            }
+
+            try {
+                $label = $carrier->createLabel(self::buildLabelRequest($order, $service));
+                $created[$label['id']] = ['order' => $order, 'price' => $label['price']];
+            } catch (\Throwable $e) {
+                $failed[] = ['orderId' => $order->id, 'reason' => $e->getMessage()];
+            }
+        }
+
+        if (empty($created)) {
+            return ['shipped' => [], 'failed' => $failed, 'labelUrl' => null];
+        }
+
+        $carrierOrderIds = array_keys($created);
+
+        // Paga (e gera) todas as etiquetas de uma vez.
+        $purchase = $carrier->purchaseLabels($carrierOrderIds);
+
+        if (($purchase['success'] ?? false) !== true) {
+            throw DomainException::businessRule(
+                'Pagamento das etiquetas não confirmado. Verifique o saldo da carteira.',
+            );
+        }
+
+        // Resolve rastreio e PDF por etiqueta a partir da resposta da compra.
+        // O rastreio que faltar chega depois pelo webhook.
+        $resolved = [];
+        foreach ($purchase['orders'] ?? [] as $po) {
+            if (isset($po['id'])) {
+                $resolved[$po['id']] = [
+                    'tracking' => $po['tracking'] ?? null,
+                    'labelUrl' => $po['labelUrl'] ?? null,
+                ];
+            }
+        }
+
+        // PDF único com todas as etiquetas (impressão em massa).
+        $combinedUrl = $carrier->printTags($carrierOrderIds) ?: null;
+
+        $shipped = DB::transaction(function () use ($created, $resolved, $combinedUrl, $actor, $carrier) {
+            $out = [];
+
+            foreach ($created as $carrierOrderId => $info) {
+                $order = $info['order'];
+                $tracking = $resolved[$carrierOrderId]['tracking'] ?? null;
+                $labelUrl = ($resolved[$carrierOrderId]['labelUrl'] ?? null) ?: $combinedUrl;
+
+                $attributes = [
+                    'method' => $order->shipping_method?->value,
+                    'carrier' => $carrier->label(),
+                    'status' => ShipmentStatus::Posted->value,
+                    'tracking_code' => $tracking,
+                    'superfrete_order_id' => $carrierOrderId,
+                    'label_url' => $labelUrl,
+                    'price_cents' => (int) round($info['price'] * 100) ?: $order->shipping_cents,
+                    'deadline_days' => $order->shipping_deadline_days ?? 0,
+                ];
+
+                $shipment = Shipment::where('order_id', $order->id)->first();
+                if ($shipment) {
+                    $shipment->update($attributes);
+                } else {
+                    Shipment::create(['order_id' => $order->id] + $attributes);
+                }
+
+                $order->update([
+                    'status' => OrderStatus::Shipped->value,
+                    'tracking_code' => $tracking,
+                    'shipped_at' => now(),
+                ]);
+
+                OrderTimelineEntry::create([
+                    'order_id' => $order->id,
+                    'type' => TimelineEventType::StatusChanged->value,
+                    'actor_id' => $actor->id,
+                    'actor_name' => $actor->name,
+                    'from_status' => OrderStatus::ReadyToShip->value,
+                    'to_status' => OrderStatus::Shipped->value,
+                    'message' => "Etiqueta {$carrier->label()} emitida em lote.".($tracking ? " Rastreio: {$tracking}" : ''),
+                ]);
+
+                $out[] = [
+                    'orderId' => $order->id,
+                    'orderNumber' => $order->number,
+                    'trackingCode' => $tracking,
+                    'labelUrl' => $labelUrl,
+                ];
+            }
+
+            return $out;
+        });
+
+        return ['shipped' => $shipped, 'failed' => $failed, 'labelUrl' => $combinedUrl];
+    }
+
+    /**
+     * Gera um único PDF com as etiquetas das remessas informadas (impressão em
+     * massa). Ignora remessas sem etiqueta emitida; exige uma só transportadora.
+     *
+     * @param  list<string>  $shipmentIds
+     */
+    public static function printLabelsBulk(array $shipmentIds): string
+    {
+        $shipments = Shipment::whereIn('id', array_values(array_unique($shipmentIds)))
+            ->whereNotNull('superfrete_order_id')
+            ->get();
+
+        if ($shipments->isEmpty()) {
+            throw DomainException::validation('Nenhuma remessa selecionada tem etiqueta emitida.');
+        }
+
+        if ($shipments->pluck('carrier')->unique()->count() > 1) {
+            throw DomainException::validation('Selecione remessas de uma única transportadora para imprimir em massa.');
+        }
+
+        $carrier = CarrierManager::driver(CarrierManager::keyForLabel($shipments->first()->carrier));
+
+        $url = $carrier->printTags($shipments->pluck('superfrete_order_id')->all());
+
+        if (! $url) {
+            throw DomainException::businessRule('Não foi possível gerar o PDF das etiquetas.');
+        }
+
+        return $url;
+    }
+
+    /**
+     * Gera (ou regenera) o link do PDF da etiqueta de uma remessa já emitida.
+     * Atualiza o `label_url` armazenado e, se o rastreio ainda não havia sido
+     * atribuído, tenta buscá-lo. Serve para reimpressão.
+     */
+    public static function reprintLabel(string $shipmentId, User $actor): Shipment
+    {
+        $shipment = Shipment::find($shipmentId);
+        if (! $shipment) {
+            throw DomainException::notFound('Remessa não encontrada.');
+        }
+
+        if (empty($shipment->superfrete_order_id)) {
+            throw DomainException::businessRule('Esta remessa não tem etiqueta para imprimir.');
+        }
+
+        $carrier = CarrierManager::driver(CarrierManager::keyForLabel($shipment->carrier));
+
+        $labelUrl = $carrier->printTags([$shipment->superfrete_order_id]);
+        $trackingCode = $shipment->tracking_code
+            ?: $carrier->orderTracking($shipment->superfrete_order_id);
+
+        $shipment->update(array_filter([
+            'label_url' => $labelUrl ?: $shipment->label_url,
+            'tracking_code' => $trackingCode,
+        ], fn ($value) => $value !== null));
+
+        if ($trackingCode && $shipment->order && ! $shipment->order->tracking_code) {
+            $shipment->order->update(['tracking_code' => $trackingCode]);
+        }
+
+        return $shipment;
     }
 
     public static function advanceShipment(string $shipmentId, string $step, User $actor, ?string $note = null): Shipment
@@ -263,12 +470,17 @@ class ShipmentService
 
             $shipment->update(['status' => $statusMap[$step]]);
 
+            $description = static::stepDescription($step);
+            if ($note !== null && trim($note) !== '') {
+                $description .= ' '.trim($note);
+            }
+
             ShipmentEvent::create([
                 'shipment_id' => $shipment->id,
                 'at' => now(),
-                'description' => static::stepDescription($step),
+                'status' => $statusMap[$step],
+                'description' => $description,
                 'location' => null,
-                'note' => $note,
             ]);
 
             if ($step === 'delivered' && $shipment->order) {

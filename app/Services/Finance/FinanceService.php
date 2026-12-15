@@ -2,7 +2,6 @@
 
 namespace App\Services\Finance;
 
-use App\Enums\OrderStatus;
 use App\Exceptions\DomainException;
 use App\Models\Expense;
 use App\Models\User;
@@ -10,76 +9,146 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Financeiro (demonstrativo). Receita reconhecida na aprovação do pagamento;
+ * estornos entram como valor negativo na data do estorno. Lucro estimado =
+ * receita líquida − taxas dos meios de pagamento − custo das mercadorias
+ * vendidas − despesas. Não substitui contabilidade nem apuração fiscal.
+ */
 class FinanceService
 {
+    private const TZ = 'America/Sao_Paulo';
+
+    private const LEDGER_KIND_LABEL = [
+        'sale' => 'Venda',
+        'fee' => 'Taxa de pagamento',
+        'refund' => 'Estorno',
+        'expense' => 'Despesa',
+    ];
+
     public static function getFinance(int $range = 30): array
     {
-        $tz = 'America/Sao_Paulo';
-        $now = Carbon::now($tz);
-        $from = $now->copy()->subDays($range)->startOfDay();
+        $now = Carbon::now(self::TZ);
+        $from = $now->copy()->subDays($range);
+        $prevFrom = $from->copy()->subDays($range);
 
-        $paidRows = DB::table('orders')
-            ->join('order_items', 'orders.id', '=', 'order_items.order_id')
-            ->join('payments', function ($j): void {
-                $j->on('orders.id', '=', 'payments.order_id')
-                    ->where('payments.status', 'approved');
-            })
-            ->whereBetween('orders.paid_at', [$from->utc(), $now->utc()])
-            ->whereNotIn('orders.status', [OrderStatus::Canceled->value])
-            ->where('orders.is_exchange_replacement', false)
-            ->selectRaw('
-                SUM(orders.total_cents) as gross,
-                SUM(order_items.unit_cost_cents * order_items.qty) as cogs,
-                SUM(COALESCE(payments.fee_cents, 0)) as fees
-            ')
-            ->first();
+        [$payments, $orderCost, $orderMeta] = static::loadPayments();
+        $expenses = Expense::orderByDesc('date')->get();
 
-        $refunds = (int) DB::table('payments')
-            ->join('orders', 'orders.id', '=', 'payments.order_id')
-            ->where('payments.status', 'refunded')
-            ->whereBetween('payments.updated_at', [$from->utc(), $now->utc()])
-            ->sum('payments.amount_cents');
+        $cogsOf = function (?string $orderId, int $amount, int $refunded) use ($orderCost, $orderMeta): int {
+            $meta = $orderMeta[$orderId] ?? null;
+            if ($meta === null || $meta['isExchangeReplacement']) {
+                return 0;
+            }
+            $cost = $orderCost[$orderId] ?? 0;
 
-        $expenses = (int) Expense::whereBetween('date', [$from->toDateString(), $now->toDateString()])->sum('amount_cents');
+            return $amount > 0 ? (int) round($cost * (1 - min(1, $refunded / $amount))) : $cost;
+        };
 
-        $gross = (int) ($paidRows->gross ?? 0);
-        $cogs = (int) ($paidRows->cogs ?? 0);
-        $fees = (int) ($paidRows->fees ?? 0);
-        $netRevenue = $gross - $refunds;
-        $profit = $netRevenue - $fees - $cogs - $expenses;
+        $figures = function (Carbon $a, Carbon $b) use ($payments, $expenses, $cogsOf): array {
+            $gross = $refunds = $fees = $cogs = 0;
+            foreach ($payments as $p) {
+                if (static::inRange($p->approved_at, $a, $b)) {
+                    $gross += (int) $p->amount_cents;
+                    $fees += (int) $p->fee_cents;
+                    $cogs += $cogsOf($p->order_id, (int) $p->amount_cents, (int) $p->refunded_cents);
+                }
+                if (static::inRange($p->refunded_at, $a, $b)) {
+                    $refunds += (int) $p->refunded_cents;
+                }
+            }
+            $spent = 0;
+            foreach ($expenses as $e) {
+                if (static::inExpenseRange($e->date, $a, $b)) {
+                    $spent += (int) $e->amount_cents;
+                }
+            }
+            $net = $gross - $refunds;
 
-        $paidOrders = DB::table('orders')
-            ->whereBetween('paid_at', [$from->utc(), $now->utc()])
-            ->whereNotIn('status', [OrderStatus::Canceled->value])
-            ->where('is_exchange_replacement', false)
-            ->count();
+            return [
+                'gross' => $gross,
+                'refunds' => $refunds,
+                'fees' => $fees,
+                'cogs' => $cogs,
+                'spent' => $spent,
+                'net' => $net,
+                'profit' => $net - $fees - $cogs - $spent,
+            ];
+        };
+
+        $cur = $figures($from, $now);
+        $prev = $figures($prevFrom, $from);
+        $kpi = fn (string $key): array => ['value' => $cur[$key], 'previous' => $prev[$key]];
+
+        // Por meio de pagamento, canal e dia.
+        $methods = [];
+        $byChannel = ['retail' => 0, 'wholesale' => 0];
+        $byDay = static::initDays($from, $now);
+        $paidOrders = 0;
+        foreach ($payments as $p) {
+            if (static::inRange($p->approved_at, $from, $now)) {
+                $method = (string) $p->method;
+                $row = $methods[$method] ?? ['method' => $method, 'count' => 0, 'grossCents' => 0, 'feesCents' => 0];
+                $row['count']++;
+                $row['grossCents'] += (int) $p->amount_cents;
+                $row['feesCents'] += (int) $p->fee_cents;
+                $methods[$method] = $row;
+
+                $meta = $orderMeta[$p->order_id] ?? null;
+                if ($meta !== null && ! $meta['isExchangeReplacement']) {
+                    $byChannel[$meta['channel']] = ($byChannel[$meta['channel']] ?? 0) + (int) $p->amount_cents;
+                    $paidOrders++;
+                    static::bumpDay($byDay, $p->approved_at, (int) $p->amount_cents, 1);
+                } else {
+                    static::bumpDay($byDay, $p->approved_at, (int) $p->amount_cents, 0);
+                }
+            }
+            static::bumpDay($byDay, $p->refunded_at, -(int) $p->refunded_cents, 0);
+        }
+
+        // Despesas por categoria (período atual).
+        $categories = [];
+        foreach ($expenses as $e) {
+            if (static::inExpenseRange($e->date, $from, $now)) {
+                $row = $categories[$e->category] ?? ['category' => $e->category, 'amountCents' => 0, 'count' => 0];
+                $row['amountCents'] += (int) $e->amount_cents;
+                $row['count']++;
+                $categories[$e->category] = $row;
+            }
+        }
+
+        usort($methods, fn ($a, $b) => $b['grossCents'] <=> $a['grossCents']);
+        usort($categories, fn ($a, $b) => $b['amountCents'] <=> $a['amountCents']);
 
         return [
+            'range' => $range,
+            'from' => $from->clone()->utc()->toISOString(),
+            'to' => $now->clone()->utc()->toISOString(),
             'kpis' => [
-                'grossCents' => $gross,
-                'refundsCents' => $refunds,
-                'netRevenueCents' => $netRevenue,
-                'feesCents' => $fees,
-                'cogsCents' => $cogs,
-                'expensesCents' => $expenses,
-                'profitCents' => $profit,
+                'grossCents' => $kpi('gross'),
+                'refundsCents' => $kpi('refunds'),
+                'netRevenueCents' => $kpi('net'),
+                'feesCents' => $kpi('fees'),
+                'cogsCents' => $kpi('cogs'),
+                'expensesCents' => $kpi('spent'),
+                'profitCents' => $kpi('profit'),
             ],
-            'marginPercent' => $gross > 0 ? round(($profit / $gross) * 100, 2) : 0,
+            'marginPercent' => $cur['net'] > 0 ? round(($cur['profit'] / $cur['net']) * 1000) / 10 : 0,
             'paidOrders' => $paidOrders,
-            'byMethod' => static::byPaymentMethod($from, $now),
-            'byCategory' => static::byCategory($from, $now),
-            'days' => static::getDailySeries($from, $now),
-            'ledger' => static::getLedger($from, $now),
+            'byMethod' => array_values($methods),
+            'byChannel' => $byChannel,
+            'byCategory' => array_values($categories),
+            'days' => array_values($byDay),
+            'ledger' => static::buildLedger($payments, $expenses, $orderMeta, $from, $now),
         ];
     }
 
     public static function exportCsv(string $view, int $range): string
     {
-        $tz = 'America/Sao_Paulo';
-        $now = Carbon::now($tz);
-        $from = $now->copy()->subDays($range)->startOfDay();
+        $now = Carbon::now(self::TZ);
 
         if ($view === 'despesas') {
+            $from = $now->copy()->subDays($range);
             $rows = Expense::whereBetween('date', [$from->toDateString(), $now->toDateString()])
                 ->orderBy('date')
                 ->get();
@@ -94,12 +163,12 @@ class FinanceService
                 ]);
             }
         } else {
-            $ledger = static::getLedger($from, $now);
+            $data = static::getFinance($range);
             $lines = ['Data,Tipo,Descrição,Valor (R$)'];
-            foreach ($ledger as $entry) {
+            foreach ($data['ledger'] as $entry) {
                 $lines[] = implode(',', [
-                    Carbon::parse($entry['at'])->setTimezone($tz)->format('d/m/Y'),
-                    '"'.str_replace('"', '""', $entry['type']).'"',
+                    Carbon::parse($entry['at'])->setTimezone(self::TZ)->format('d/m/Y'),
+                    '"'.(self::LEDGER_KIND_LABEL[$entry['kind']] ?? $entry['kind']).'"',
                     '"'.str_replace('"', '""', $entry['description']).'"',
                     number_format($entry['amountCents'] / 100, 2, ',', '.'),
                 ]);
@@ -109,104 +178,118 @@ class FinanceService
         return implode("\n", $lines);
     }
 
-    private static function byPaymentMethod(Carbon $from, Carbon $to): array
+    /**
+     * @return array{0: \Illuminate\Support\Collection, 1: array<string,int>, 2: array<string,array{channel:string,isExchangeReplacement:bool,number:string}>}
+     */
+    private static function loadPayments(): array
     {
-        return DB::table('orders')
-            ->whereBetween('paid_at', [$from->utc(), $to->utc()])
-            ->whereNotIn('status', [OrderStatus::Canceled->value])
-            ->where('is_exchange_replacement', false)
-            ->selectRaw('payment_method, COUNT(*) as orders, SUM(total_cents) as revenue')
-            ->groupBy('payment_method')
-            ->get()
-            ->map(fn ($r) => [
-                'method' => $r->payment_method,
-                'orders' => (int) $r->orders,
-                'revenueCents' => (int) $r->revenue,
-            ])
+        $payments = DB::table('payments')
+            ->select(['id', 'order_id', 'method', 'amount_cents', 'fee_cents', 'refunded_cents', 'approved_at', 'refunded_at'])
+            ->get();
+
+        $orderIds = $payments->pluck('order_id')->unique()->filter()->values();
+
+        $orderCost = DB::table('order_items')
+            ->whereIn('order_id', $orderIds)
+            ->selectRaw('order_id, SUM(unit_cost_cents * qty) as cost')
+            ->groupBy('order_id')
+            ->pluck('cost', 'order_id')
+            ->map(fn ($c) => (int) $c)
             ->all();
+
+        $orderMeta = DB::table('orders')
+            ->whereIn('id', $orderIds)
+            ->select(['id', 'channel', 'is_exchange_replacement', 'number'])
+            ->get()
+            ->mapWithKeys(fn ($o) => [$o->id => [
+                'channel' => $o->channel,
+                'isExchangeReplacement' => (bool) $o->is_exchange_replacement,
+                'number' => $o->number,
+            ]])
+            ->all();
+
+        return [$payments, $orderCost, $orderMeta];
     }
 
-    private static function byCategory(Carbon $from, Carbon $to): array
+    private static function buildLedger($payments, $expenses, array $orderMeta, Carbon $from, Carbon $to): array
     {
-        return DB::table('order_items')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->join('products', 'products.id', '=', 'order_items.product_id')
-            ->join('categories', 'categories.id', '=', 'products.category_id')
-            ->whereBetween('orders.paid_at', [$from->utc(), $to->utc()])
-            ->whereNotIn('orders.status', [OrderStatus::Canceled->value])
-            ->selectRaw('categories.name as category, SUM(order_items.total_cents) as revenue')
-            ->groupBy('categories.id', 'categories.name')
-            ->orderByDesc('revenue')
-            ->get()
-            ->map(fn ($r) => [
-                'category' => $r->category,
-                'revenueCents' => (int) $r->revenue,
-            ])
-            ->all();
+        $ledger = [];
+        foreach ($payments as $p) {
+            $number = $orderMeta[$p->order_id]['number'] ?? '';
+            if (static::inRange($p->approved_at, $from, $to) && $p->approved_at) {
+                $at = Carbon::parse($p->approved_at)->utc()->toISOString();
+                $ledger[] = ['id' => "sale-{$p->id}", 'at' => $at, 'kind' => 'sale', 'description' => "Pedido {$number}", 'orderId' => $p->order_id, 'amountCents' => (int) $p->amount_cents];
+                if ((int) $p->fee_cents > 0) {
+                    $ledger[] = ['id' => "fee-{$p->id}", 'at' => $at, 'kind' => 'fee', 'description' => "Taxa de pagamento — pedido {$number}", 'orderId' => $p->order_id, 'amountCents' => -(int) $p->fee_cents];
+                }
+            }
+            if (static::inRange($p->refunded_at, $from, $to) && $p->refunded_at && (int) $p->refunded_cents > 0) {
+                $ledger[] = ['id' => "refund-{$p->id}", 'at' => Carbon::parse($p->refunded_at)->utc()->toISOString(), 'kind' => 'refund', 'description' => "Estorno — pedido {$number}", 'orderId' => $p->order_id, 'amountCents' => -(int) $p->refunded_cents];
+            }
+        }
+        foreach ($expenses as $e) {
+            if (static::inExpenseRange($e->date, $from, $to)) {
+                $ledger[] = ['id' => "expense-{$e->id}", 'at' => static::expenseTime($e->date)->utc()->toISOString(), 'kind' => 'expense', 'description' => "{$e->description} ({$e->category})", 'expenseId' => $e->id, 'amountCents' => -(int) $e->amount_cents];
+            }
+        }
+        usort($ledger, fn ($a, $b) => strcmp($b['at'], $a['at']));
+
+        return $ledger;
     }
 
-    private static function getDailySeries(Carbon $from, Carbon $to): array
+    /**
+     * @return array<string,array{date:string,revenueCents:int,orders:int}>
+     */
+    private static function initDays(Carbon $from, Carbon $to): array
     {
-        $rows = DB::table('orders')
-            ->selectRaw("DATE(CONVERT_TZ(paid_at, '+00:00', '-03:00')) as day_key, SUM(total_cents) as revenue")
-            ->whereBetween('paid_at', [$from->utc(), $to->utc()])
-            ->whereNotIn('status', [OrderStatus::Canceled->value])
-            ->where('is_exchange_replacement', false)
-            ->groupByRaw("DATE(CONVERT_TZ(paid_at, '+00:00', '-03:00'))")
-            ->orderBy('day_key')
-            ->get()
-            ->keyBy('day_key');
-
         $days = [];
-        $cursor = $from->copy();
-        while ($cursor->lte($to)) {
-            $key = $cursor->format('Y-m-d');
-            $row = $rows[$key] ?? null;
-            $days[] = ['dayKey' => $key, 'revenueCents' => $row ? (int) $row->revenue : 0];
+        $cursor = $from->copy()->addDay();
+        while ($cursor->lte($to->copy()->addSecond())) {
+            $key = $cursor->copy()->min($to)->format('Y-m-d');
+            $days[$key] = ['date' => $key, 'revenueCents' => 0, 'orders' => 0];
             $cursor->addDay();
         }
 
         return $days;
     }
 
-    private static function getLedger(Carbon $from, Carbon $to): array
+    private static function bumpDay(array &$days, $iso, int $cents, int $orderCount): void
     {
-        $entries = [];
-
-        // Revenue entries (paid orders)
-        $orders = DB::table('orders')
-            ->whereBetween('paid_at', [$from->utc(), $to->utc()])
-            ->whereNotIn('status', [OrderStatus::Canceled->value])
-            ->select(['id', 'number', 'paid_at', 'total_cents', 'payment_method'])
-            ->orderBy('paid_at')
-            ->get();
-
-        foreach ($orders as $o) {
-            $entries[] = [
-                'type' => 'receita',
-                'at' => $o->paid_at,
-                'description' => "Pedido #{$o->number}",
-                'amountCents' => (int) $o->total_cents,
-            ];
+        if (! $iso) {
+            return;
         }
-
-        // Expense entries
-        $expenses = Expense::whereBetween('date', [$from->toDateString(), $to->toDateString()])
-            ->orderBy('date')
-            ->get();
-
-        foreach ($expenses as $e) {
-            $entries[] = [
-                'type' => 'despesa',
-                'at' => $e->date->toDateString(),
-                'description' => $e->description,
-                'amountCents' => -(int) $e->amount_cents,
-            ];
+        $at = Carbon::parse($iso)->setTimezone(self::TZ);
+        $key = $at->format('Y-m-d');
+        if (! isset($days[$key])) {
+            return;
         }
+        $days[$key]['revenueCents'] += $cents;
+        $days[$key]['orders'] += $orderCount;
+    }
 
-        usort($entries, fn ($a, $b) => strcmp($a['at'], $b['at']));
+    private static function inRange($iso, Carbon $a, Carbon $b): bool
+    {
+        if (! $iso) {
+            return false;
+        }
+        $t = Carbon::parse($iso);
 
-        return $entries;
+        return $t->gte($a) && $t->lt($b);
+    }
+
+    private static function inExpenseRange($date, Carbon $a, Carbon $b): bool
+    {
+        $t = static::expenseTime($date);
+
+        return $t->gte($a) && $t->lt($b);
+    }
+
+    /** Meia-noite "comercial" (meio-dia local) da data informada. */
+    private static function expenseTime($date): Carbon
+    {
+        $day = $date instanceof Carbon ? $date->format('Y-m-d') : Carbon::parse($date)->format('Y-m-d');
+
+        return Carbon::parse("{$day} 12:00:00", self::TZ);
     }
 
     // ---- Expenses CRUD ----

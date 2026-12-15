@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\ReturnRequest;
+use App\Models\Review;
 use App\Services\Catalog\SettingsService;
 use App\Services\Return\ReturnService;
 use Carbon\Carbon;
@@ -33,12 +34,29 @@ class OrdersController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
+        // Pedidos com solicitação de troca/devolução/cancelamento ainda em aberto.
+        $openRequestOrderIds = ReturnRequest::whereIn('order_id', $orders->pluck('id'))
+            ->whereIn('status', [
+                ReturnStatus::Requested->value,
+                ReturnStatus::Approved->value,
+                ReturnStatus::Received->value,
+            ])
+            ->pluck('order_id')
+            ->flip();
+
         $data = $orders->map(fn (Order $order) => [
             'id' => $order->id,
             'number' => $order->number,
             'status' => $order->status->value,
             'createdAt' => $order->created_at->toISOString(),
             'totalCents' => $order->total_cents,
+            'itemsCount' => (int) $order->items->sum('qty'),
+            'images' => $order->items->pluck('image')->filter()->unique()->take(4)->values()->all(),
+            'paymentMethod' => $order->payment_method?->value,
+            'paymentStatus' => $order->payment?->status?->value,
+            'trackingCode' => $order->tracking_code,
+            'deliveredAt' => $order->delivered_at?->toISOString(),
+            'hasOpenRequest' => $openRequestOrderIds->has($order->id),
             'items' => $order->items->take(3)->map(fn ($item) => [
                 'productName' => $item->product_name,
                 'image' => $item->image,
@@ -80,6 +98,7 @@ class OrdersController extends Controller
             'image' => $item->image,
             'qty' => $item->qty,
             'unitPriceCents' => $item->unit_price_cents,
+            'listPriceCents' => $item->list_price_cents,
             'totalCents' => $item->total_cents,
         ])->all();
 
@@ -129,11 +148,52 @@ class OrdersController extends Controller
 
         $actions = static::computeActions($order, $payment, $returnableQuantities, $windowDays);
 
+        // Solicitações de troca/devolução deste pedido (shape igual ao /account/returns).
+        $returns = ReturnRequest::where('order_id', $order->id)
+            ->with(['items', 'photos', 'messages', 'history'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn ($r) => [
+                'id' => $r->id,
+                'orderId' => $r->order_id,
+                'orderNumber' => $r->order_number,
+                'type' => $r->type->value,
+                'status' => $r->status->value,
+                'reason' => $r->reason,
+                'details' => $r->details,
+                'awaitingCustomer' => $r->awaiting_customer,
+                'refundCents' => $r->refund_cents,
+                'reverseShippingCode' => $r->reverse_shipping_code,
+                'createdAt' => $r->created_at->toISOString(),
+                'items' => $r->items->map(fn ($i) => ['orderItemId' => $i->order_item_id, 'qty' => $i->qty])->all(),
+                'photos' => $r->photos->map(fn ($p) => $p->src)->all(),
+                'messages' => $r->messages->map(fn ($m) => [
+                    'id' => $m->id,
+                    'fromParty' => $m->from_party,
+                    'authorName' => $m->author_name,
+                    'text' => $m->text,
+                    'requestsInfo' => $m->requests_info,
+                    'at' => $m->at->toISOString(),
+                ])->all(),
+                'history' => $r->history->map(fn ($h) => [
+                    'status' => $h->status,
+                    'note' => $h->note,
+                    'actorName' => $h->actor_name,
+                    'at' => $h->at,
+                ])->all(),
+            ])->all();
+
+        // Produtos que o cliente já avaliou (qualquer pedido).
+        $reviewedProductIds = Review::where('customer_id', $customer->id)->pluck('product_id')->unique()->values()->all();
+
         return response()->json(['data' => [
             'id' => $order->id,
             'number' => $order->number,
             'status' => $order->status->value,
             'channel' => $order->channel->value,
+            'trackingCode' => $order->tracking_code,
+            'deliveredAt' => $order->delivered_at?->toISOString(),
+            'shippedAt' => $order->shipped_at?->toISOString(),
             'customerName' => $order->customer_name,
             'customerEmail' => $order->customer_email,
             'address' => [
@@ -168,6 +228,8 @@ class OrdersController extends Controller
             'actions' => $actions,
             'returnWindowDays' => $windowDays,
             'returnableQuantities' => $returnableQuantities,
+            'returns' => $returns,
+            'reviewedProductIds' => $reviewedProductIds,
         ]]);
     }
 

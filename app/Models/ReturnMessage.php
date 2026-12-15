@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ReturnMessage extends Model
 {
@@ -28,5 +29,10 @@ class ReturnMessage extends Model
             'at' => 'datetime',
             'requests_info' => 'bool',
         ];
+    }
+
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ReturnMessagePhoto::class, 'message_id');
     }
 }

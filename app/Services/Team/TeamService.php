@@ -19,6 +19,7 @@ class TeamService
     public static function listTeam(): Collection
     {
         return User::whereIn('role', [Role::Admin->value, Role::Staff->value])
+            ->orderByRaw('CASE WHEN role = ? THEN 0 ELSE 1 END', [Role::Admin->value])
             ->orderBy('name')
             ->get();
     }
@@ -31,20 +32,25 @@ class TeamService
 
     public static function createMember(array $data): User
     {
-        $email = mb_strtolower($data['email']);
+        $email = mb_strtolower(trim($data['email']));
+        $role = Role::from($data['role'] ?? Role::Staff->value);
 
         if (User::where('email', $email)->exists()) {
-            throw DomainException::conflict('Já existe um usuário com este e-mail.');
+            throw DomainException::conflict('Este e-mail já está em uso.');
         }
 
-        $permissions = static::sanitizePermissions($data['permissions'] ?? []);
+        $permissions = $role === Role::Admin ? [] : static::sanitizePermissions($data['permissions'] ?? []);
+
+        if ($role === Role::Staff && $permissions === []) {
+            throw DomainException::validation('Marque ao menos um módulo para o funcionário.', ['permissions' => 'Marque ao menos um módulo.']);
+        }
 
         $user = User::create([
             'id' => (string) Str::uuid(),
             'name' => $data['name'],
             'email' => $email,
             'password' => Hash::make(Str::random(24)),
-            'role' => Role::Staff,
+            'role' => $role,
             'status' => 'active',
             'permissions' => $permissions,
         ]);
@@ -54,33 +60,64 @@ class TeamService
         return $user;
     }
 
-    public static function updateMember(string $id, array $data): User
+    public static function updateMember(string $id, array $data, User $actor): User
     {
         $user = static::getMember($id);
 
-        $updates = [];
+        $role = isset($data['role']) ? Role::from($data['role']) : $user->role;
+        $email = isset($data['email']) ? mb_strtolower(trim($data['email'])) : $user->email;
+        $permissionsProvided = array_key_exists('permissions', $data);
+        $permissions = $role === Role::Admin
+            ? ($user->role === Role::Admin ? ($user->permissions ?? []) : [])
+            : static::sanitizePermissions($data['permissions'] ?? $user->permissions ?? []);
 
-        if (isset($data['name'])) {
-            $updates['name'] = $data['name'];
+        $staffPermissionsChanged = $role === Role::Staff
+            && json_encode($permissions) !== json_encode(static::sanitizePermissions($user->permissions ?? []));
+        $accessChanged = $role !== $user->role || $staffPermissionsChanged;
+
+        if ($id === $actor->id && $accessChanged) {
+            throw DomainException::businessRule('Você não pode alterar o seu próprio acesso.');
         }
 
-        if (isset($data['permissions'])) {
-            $updates['permissions'] = static::sanitizePermissions($data['permissions']);
+        if ($user->role === Role::Admin && $role !== Role::Admin && static::activeAdminsExcept($id) === 0) {
+            throw DomainException::businessRule('O sistema precisa de ao menos um administrador ativo.');
         }
 
-        $user->update($updates);
+        if ($role === Role::Staff && $permissions === [] && ($permissionsProvided || $role !== $user->role)) {
+            throw DomainException::validation('Marque ao menos um módulo para o funcionário.', ['permissions' => 'Marque ao menos um módulo.']);
+        }
+
+        if ($email !== $user->email && User::where('email', $email)->where('id', '!=', $id)->exists()) {
+            throw DomainException::conflict('Este e-mail já está em uso.');
+        }
+
+        $user->update([
+            'name' => $data['name'] ?? $user->name,
+            'email' => $email,
+            'role' => $role,
+            'permissions' => $permissions,
+        ]);
 
         return $user->fresh();
     }
 
-    public static function setStatus(string $id, string $status): User
+    public static function setStatus(string $id, string $status, User $actor): User
     {
         $user = static::getMember($id);
 
         try {
-            ActiveStatus::from($status);
+            $target = ActiveStatus::from($status);
         } catch (\ValueError) {
             throw DomainException::validation('Status inválido.');
+        }
+
+        if ($target === ActiveStatus::Inactive) {
+            if ($id === $actor->id) {
+                throw DomainException::businessRule('Você não pode desativar o seu próprio acesso.');
+            }
+            if ($user->role === Role::Admin && static::activeAdminsExcept($id) === 0) {
+                throw DomainException::businessRule('O sistema precisa de ao menos um administrador ativo.');
+            }
         }
 
         $user->update(['status' => $status]);
@@ -115,6 +152,14 @@ class TeamService
         );
     }
 
+    private static function activeAdminsExcept(string $userId): int
+    {
+        return User::where('role', Role::Admin->value)
+            ->where('status', ActiveStatus::Active->value)
+            ->where('id', '!=', $userId)
+            ->count();
+    }
+
     private static function sanitizePermissions(array $raw): array
     {
         $validModules = array_map(fn (PermissionModule $m) => $m->value, PermissionModule::cases());
@@ -133,6 +178,10 @@ class TeamService
             ));
 
             if ($filtered !== []) {
+                // "Criar", "editar" e "excluir" só fazem sentido com "ver".
+                if (! in_array(PermissionAction::View->value, $filtered, true)) {
+                    array_unshift($filtered, PermissionAction::View->value);
+                }
                 $result[$module] = $filtered;
             }
         }

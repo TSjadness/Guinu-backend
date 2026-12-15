@@ -26,7 +26,7 @@ class AdminProductService
 {
     public static function listProducts(array $params): LengthAwarePaginator
     {
-        $q = Product::with(['category:id,name', 'variants.inventoryItem'])
+        $q = Product::with(['category:id,name', 'colors', 'images', 'variants.inventoryItem'])
             ->withTrashed(false);
 
         if (! empty($params['q'])) {
@@ -370,7 +370,6 @@ class AdminProductService
                     'on_hand' => 0,
                     'reserved' => 0,
                     'min_stock' => $variant->min_stock,
-                    'active' => false,
                 ]);
             }
 

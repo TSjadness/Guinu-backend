@@ -19,6 +19,7 @@ class Settings extends Model
     protected function casts(): array
     {
         return [
+            'store' => 'array',
             'checkout' => 'array',
             'payments' => 'array',
             'shipping' => 'array',

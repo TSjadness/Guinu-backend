@@ -17,6 +17,7 @@ use App\Models\ReturnMessagePhoto;
 use App\Models\ReturnPhoto;
 use App\Models\ReturnRequest;
 use App\Services\Catalog\SettingsService;
+use App\Services\Media\UploadService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -245,8 +246,9 @@ class ReturnService
             if ($contents === false) {
                 continue;
             }
-            $filename = Str::uuid().'.'.$ext;
-            Storage::disk('public')->put("{$dir}/{$filename}", $contents);
+            $encoded = UploadService::encodeWebp($contents, $ext);
+            $filename = Str::uuid().'.'.$encoded['ext'];
+            Storage::disk('public')->put("{$dir}/{$filename}", $encoded['data']);
             $urls[] = Storage::disk('public')->url("{$dir}/{$filename}");
         }
 

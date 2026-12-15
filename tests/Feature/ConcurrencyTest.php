@@ -10,15 +10,17 @@ use App\Models\ProductVariant;
 use App\Services\Inventory\InventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\FakesMercadoPago;
 use Tests\TestCase;
 
 class ConcurrencyTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakesMercadoPago, RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->fakeMercadoPago();
         DB::table('counters')->insert(['id' => 'order', 'value' => 0, 'created_at' => now(), 'updated_at' => now()]);
     }
 

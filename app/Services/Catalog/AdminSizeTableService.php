@@ -13,7 +13,7 @@ class AdminSizeTableService
 {
     public static function listSizeTables(array $params = []): array
     {
-        $q = SizeTable::withCount('categories')->orderBy('name');
+        $q = SizeTable::withCount(['categories', 'products'])->orderBy('name');
 
         if (! empty($params['status'])) {
             $q->where('status', $params['status']);
@@ -27,7 +27,7 @@ class AdminSizeTableService
 
     public static function getSizeTable(string $id): array
     {
-        $st = SizeTable::withCount('categories')->with('categories:id,name')->findOrFail($id);
+        $st = SizeTable::withCount(['categories', 'products'])->with('categories:id,name')->findOrFail($id);
 
         return self::formatSizeTable($st, full: true);
     }
@@ -41,7 +41,7 @@ class AdminSizeTableService
             'columns' => $data['columns'] ?? [],
             'rows' => $data['rows'] ?? [],
             'how_to_measure' => $data['howToMeasure'] ?? [],
-            'notes' => $data['notes'] ?? null,
+            'notes' => $data['notes'] ?? '',
             'fit_rule' => $data['fitRule'] ?? null,
         ]);
 
@@ -51,7 +51,7 @@ class AdminSizeTableService
 
         AuditService::record('size_table', $st->id, 'created', null, ['name' => $st->name], $actor->id);
 
-        return self::formatSizeTable($st->loadCount('categories'), full: true);
+        return self::formatSizeTable($st->loadCount(['categories', 'products'])->load('categories:id,name'), full: true);
     }
 
     public static function updateSizeTable(string $id, array $data, User $actor): array
@@ -67,7 +67,7 @@ class AdminSizeTableService
             'columns' => $data['columns'] ?? $st->columns,
             'rows' => $data['rows'] ?? $st->rows,
             'how_to_measure' => $data['howToMeasure'] ?? $st->how_to_measure,
-            'notes' => array_key_exists('notes', $data) ? $data['notes'] : $st->notes,
+            'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?? '') : $st->notes,
             'fit_rule' => array_key_exists('fitRule', $data) ? $data['fitRule'] : $st->fit_rule,
         ]);
 
@@ -77,7 +77,7 @@ class AdminSizeTableService
 
         AuditService::record('size_table', $id, 'updated', $before, ['name' => $st->name], $actor->id);
 
-        return self::formatSizeTable($st->loadCount('categories'), full: true);
+        return self::formatSizeTable($st->loadCount(['categories', 'products'])->load('categories:id,name'), full: true);
     }
 
     public static function setStatus(string $id, string $status, User $actor): array
@@ -95,7 +95,7 @@ class AdminSizeTableService
 
         AuditService::record('size_table', $id, 'status_changed', $before, ['status' => $status], $actor->id);
 
-        return self::formatSizeTable($st->loadCount('categories'));
+        return self::formatSizeTable($st->loadCount(['categories', 'products']));
     }
 
     public static function duplicateSizeTable(string $id, User $actor): array
@@ -113,7 +113,7 @@ class AdminSizeTableService
 
         AuditService::record('size_table', $copy->id, 'duplicated', null, ['originalId' => $id, 'name' => $copy->name], $actor->id);
 
-        return self::formatSizeTable($copy->loadCount('categories'), full: true);
+        return self::formatSizeTable($copy->loadCount(['categories', 'products'])->load('categories:id,name'), full: true);
     }
 
     public static function deleteSizeTable(string $id, User $actor): void
@@ -134,6 +134,7 @@ class AdminSizeTableService
             'garmentType' => $st->garment_type?->value,
             'status' => $st->status?->value,
             'categoryCount' => $st->categories_count ?? 0,
+            'productsCount' => $st->products_count ?? 0,
             'createdAt' => $st->created_at?->toISOString(),
             'updatedAt' => $st->updated_at?->toISOString(),
         ];

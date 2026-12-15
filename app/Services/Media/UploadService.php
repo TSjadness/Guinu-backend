@@ -15,6 +15,9 @@ class UploadService
         'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif',
     ];
 
+    /** Qualidade WebP (0-100). 90 = visualmente sem perda, com forte redução de tamanho. */
+    private const WEBP_QUALITY = 90;
+
     public static function storeUpload(UploadedFile $file): Media
     {
         $mime = $file->getMimeType();
@@ -27,21 +30,9 @@ class UploadService
             throw new \InvalidArgumentException('Arquivo muito grande. Tamanho máximo: 5 MB.');
         }
 
-        $ext = $file->guessExtension() ?? 'jpg';
-        $name = Str::uuid().'.'.$ext;
-        $path = 'uploads/'.$name;
+        $original = file_get_contents($file->getRealPath());
 
-        Storage::disk('public')->put($path, file_get_contents($file->getRealPath()));
-
-        [$width, $height] = self::imageDimensions($file->getRealPath());
-
-        return Media::create([
-            'path' => '/storage/'.$path,
-            'mime_type' => $mime,
-            'width' => $width,
-            'height' => $height,
-            'size_bytes' => $file->getSize(),
-        ]);
+        return self::persist($original, $mime, $file->guessExtension() ?? 'jpg');
     }
 
     public static function storeDataUrl(string $dataUrl): ?Media
@@ -71,22 +62,116 @@ class UploadService
             'image/webp' => 'webp', 'image/gif' => 'gif',
         ];
 
-        $ext = $extMap[$mime] ?? 'jpg';
+        return self::persist($data, $mime, $extMap[$mime] ?? 'jpg');
+    }
+
+    /**
+     * Converte (quando possível) para WebP e grava no disco público,
+     * registrando o Media correspondente.
+     */
+    private static function persist(string $binary, string $mime, string $fallbackExt): Media
+    {
+        $webp = self::toWebp($binary);
+
+        if ($webp !== null) {
+            $binary = $webp['data'];
+            $mime = 'image/webp';
+            $ext = 'webp';
+            $width = $webp['width'];
+            $height = $webp['height'];
+        } else {
+            $ext = $fallbackExt;
+            [$width, $height] = self::imageDimensionsFromString($binary);
+        }
+
         $name = Str::uuid().'.'.$ext;
         $path = 'uploads/'.$name;
 
-        Storage::disk('public')->put($path, $data);
-
-        $tmpPath = Storage::disk('public')->path($path);
-        [$width, $height] = self::imageDimensions($tmpPath);
+        Storage::disk('public')->put($path, $binary);
 
         return Media::create([
             'path' => '/storage/'.$path,
             'mime_type' => $mime,
             'width' => $width,
             'height' => $height,
-            'size_bytes' => strlen($data),
+            'size_bytes' => strlen($binary),
         ]);
+    }
+
+    /**
+     * Converte dados binários de imagem para WebP quando possível.
+     * Retorna o conteúdo (convertido ou original) e a extensão resultante.
+     *
+     * @return array{data: string, ext: string}
+     */
+    public static function encodeWebp(string $binary, string $fallbackExt): array
+    {
+        $webp = self::toWebp($binary);
+
+        if ($webp !== null) {
+            return ['data' => $webp['data'], 'ext' => 'webp'];
+        }
+
+        return ['data' => $binary, 'ext' => $fallbackExt];
+    }
+
+    /**
+     * Converte dados de imagem para WebP preservando transparência.
+     * Retorna null para GIF (preserva animação) ou quando a conversão não é possível.
+     *
+     * @return array{data: string, width: int, height: int}|null
+     */
+    private static function toWebp(string $binary): ?array
+    {
+        if (! function_exists('imagewebp')) {
+            return null;
+        }
+
+        try {
+            $image = @imagecreatefromstring($binary);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if ($image === false) {
+            return null;
+        }
+
+        // GD lê apenas o 1º frame de GIF; converter perderia a animação.
+        if (self::isAnimatedGif($binary)) {
+            imagedestroy($image);
+
+            return null;
+        }
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        imagepalettetotruecolor($image);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+
+        ob_start();
+        $ok = imagewebp($image, null, self::WEBP_QUALITY);
+        $data = (string) ob_get_clean();
+
+        imagedestroy($image);
+
+        if (! $ok || $data === '') {
+            return null;
+        }
+
+        return ['data' => $data, 'width' => $width, 'height' => $height];
+    }
+
+    private static function isAnimatedGif(string $binary): bool
+    {
+        if (strncmp($binary, 'GIF', 3) !== 0) {
+            return false;
+        }
+
+        // Mais de um bloco de imagem (0x00 0x21 0xF9) indica GIF animado.
+        return preg_match_all('/\x00\x21\xF9\x04/s', $binary) > 1;
     }
 
     public static function listMedia(array $params): array
@@ -131,6 +216,20 @@ class UploadService
     {
         try {
             $size = getimagesize($path);
+
+            return $size ? [$size[0], $size[1]] : [null, null];
+        } catch (\Throwable) {
+            return [null, null];
+        }
+    }
+
+    /**
+     * @return array{0: int|null, 1: int|null}
+     */
+    private static function imageDimensionsFromString(string $binary): array
+    {
+        try {
+            $size = getimagesizefromstring($binary);
 
             return $size ? [$size[0], $size[1]] : [null, null];
         } catch (\Throwable) {

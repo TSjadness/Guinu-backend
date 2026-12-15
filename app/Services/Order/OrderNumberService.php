@@ -8,19 +8,35 @@ class OrderNumberService
 {
     public static function generate(): string
     {
-        $counter = DB::table('counters')
-            ->where('id', 'order')
-            ->lockForUpdate()
-            ->first();
+        return DB::transaction(function (): string {
+            $counter = DB::table('counters')
+                ->where('id', 'order')
+                ->lockForUpdate()
+                ->first();
 
-        if (! $counter) {
-            DB::table('counters')->insert(['id' => 'order', 'value' => 1, 'created_at' => now(), 'updated_at' => now()]);
-            $value = 1;
-        } else {
-            $value = $counter->value + 1;
-            DB::table('counters')->where('id', 'order')->update(['value' => $value, 'updated_at' => now()]);
-        }
+            // Base pelo maior número já existente: robusto a pedidos criados fora do
+            // contador (ex.: DemoSeeder), evitando colisão com a unique `orders.number`.
+            $base = max((int) ($counter->value ?? 0), static::maxExistingNumber());
+            $value = $base + 1;
 
-        return 'GN-'.str_pad((string) $value, 6, '0', STR_PAD_LEFT);
+            if (! $counter) {
+                DB::table('counters')->insert(['id' => 'order', 'value' => $value, 'created_at' => now(), 'updated_at' => now()]);
+            } else {
+                DB::table('counters')->where('id', 'order')->update(['value' => $value, 'updated_at' => now()]);
+            }
+
+            return 'GN-'.str_pad((string) $value, 6, '0', STR_PAD_LEFT);
+        });
+    }
+
+    /** Maior sufixo numérico entre os números de pedido já gravados (0 se não houver). */
+    private static function maxExistingNumber(): int
+    {
+        $max = DB::table('orders')
+            ->where('number', 'like', 'GN-%')
+            ->selectRaw('MAX(CAST(SUBSTRING(number, 4) AS UNSIGNED)) as max_num')
+            ->value('max_num');
+
+        return (int) ($max ?? 0);
     }
 }

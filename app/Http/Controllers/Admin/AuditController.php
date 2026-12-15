@@ -30,7 +30,21 @@ class AuditController extends Controller
             $q->where('action', $request->query('action'));
         }
 
-        $paginator = $q->paginate(50);
+        $perPage = (int) $request->query('perPage', 50);
+        $perPage = max(1, min($perPage, 200));
+
+        $paginator = $q->paginate($perPage);
+
+        $entities = DB::table('audit_logs')->distinct()->orderBy('entity')->pluck('entity')->all();
+        $actors = DB::table('audit_logs')
+            ->select('actor_id', 'actor_name')
+            ->whereNotNull('actor_id')
+            ->distinct()
+            ->orderBy('actor_name')
+            ->get()
+            ->map(fn ($r) => ['id' => $r->actor_id, 'name' => $r->actor_name])
+            ->values()
+            ->all();
 
         return response()->json([
             'data' => collect($paginator->items())->map(fn ($row) => [
@@ -43,8 +57,12 @@ class AuditController extends Controller
                 'actorId' => $row->actor_id,
                 'actorName' => $row->actor_name,
                 'ip' => $row->ip,
-                'createdAt' => $row->created_at,
+                'at' => $row->created_at,
             ])->values()->all(),
+            'filters' => [
+                'entities' => $entities,
+                'actors' => $actors,
+            ],
             'meta' => [
                 'currentPage' => $paginator->currentPage(),
                 'lastPage' => $paginator->lastPage(),

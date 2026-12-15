@@ -41,6 +41,7 @@ class TeamController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:160'],
+            'role' => ['nullable', 'string', 'in:admin,staff'],
             'permissions' => ['nullable', 'array'],
         ]);
 
@@ -55,10 +56,12 @@ class TeamController extends Controller
 
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:160'],
+            'role' => ['nullable', 'string', 'in:admin,staff'],
             'permissions' => ['nullable', 'array'],
         ]);
 
-        $member = TeamService::updateMember($id, $data);
+        $member = TeamService::updateMember($id, $data, $request->user());
 
         return response()->json(['data' => static::formatMember($member)]);
     }
@@ -69,7 +72,7 @@ class TeamController extends Controller
 
         $request->validate(['status' => ['required', 'string', 'in:active,inactive']]);
 
-        $member = TeamService::setStatus($id, $request->input('status'));
+        $member = TeamService::setStatus($id, $request->input('status'), $request->user());
 
         return response()->json(['data' => ['id' => $member->id, 'status' => $member->status?->value]]);
     }
@@ -94,6 +97,7 @@ class TeamController extends Controller
             'permissions' => $u->permissions ?? [],
             'lastLoginAt' => $u->last_login_at?->toISOString(),
             'createdAt' => $u->created_at?->toISOString(),
+            'isDemo' => (bool) $u->is_demo,
         ];
     }
 }

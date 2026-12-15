@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\PermissionAction;
 use App\Enums\PermissionModule;
+use App\Enums\ReturnStatus;
 use App\Http\Controllers\Controller;
+use App\Models\ReturnRequest;
 use App\Services\Order\AdminOrderService;
 use App\Support\AdminAbility;
 use Carbon\Carbon;
@@ -20,6 +22,16 @@ class OrderController extends Controller
 
         $orders = AdminOrderService::listOrders($request->query());
 
+        // Tipo da solicitação aberta (cancelamento/troca/devolução) por pedido.
+        $openRequestType = ReturnRequest::whereIn('order_id', $orders->pluck('id'))
+            ->whereIn('status', [
+                ReturnStatus::Requested->value,
+                ReturnStatus::Approved->value,
+                ReturnStatus::Received->value,
+            ])
+            ->orderBy('created_at')
+            ->pluck('type', 'order_id');
+
         $data = $orders->map(fn ($o) => [
             'id' => $o->id,
             'number' => $o->number,
@@ -27,10 +39,14 @@ class OrderController extends Controller
             'customerName' => $o->customer_name,
             'customerEmail' => $o->customer_email,
             'status' => $o->status->value,
+            'itemsCount' => (int) ($o->items_sum_qty ?? 0),
             'paymentMethod' => $o->payment_method?->value,
             'paymentStatus' => $o->payment?->status?->value,
             'shippingMethod' => $o->shipping_method?->value,
+            'trackingCode' => $o->tracking_code,
             'totalCents' => $o->total_cents,
+            'openRequest' => $openRequestType[$o->id] ?? null,
+            'isExchangeReplacement' => (bool) $o->is_exchange_replacement,
             'createdAt' => $o->created_at->toISOString(),
             'updatedAt' => $o->updated_at->toISOString(),
         ])->all();
@@ -130,12 +146,18 @@ class OrderController extends Controller
                 'trackingCode' => $s->tracking_code,
                 'shippedAt' => $s->shipped_at ?? null,
                 'deliveredAt' => $s->delivered_at ?? null,
+                'events' => $s->events->map(fn ($e) => [
+                    'at' => $e->at,
+                    'description' => $e->description,
+                    'location' => $e->location,
+                ])->all(),
             ])->all(),
             'returns' => $order->returns->map(fn ($r) => [
                 'id' => $r->id,
                 'type' => $r->type->value,
                 'status' => $r->status->value,
                 'reason' => $r->reason,
+                'createdAt' => $r->created_at?->toISOString(),
             ])->all(),
             'invoices' => $order->invoices->map(fn ($i) => [
                 'id' => $i->id,

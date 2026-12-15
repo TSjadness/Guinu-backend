@@ -18,7 +18,7 @@ class ReviewsController extends Controller
         $customer = $request->user();
 
         $reviewableItems = ReviewService::listReviewableItems($customer);
-        $reviews = ReviewService::listCustomerReviews($customer);
+        $reviews = ReviewService::listCustomerReviews($customer)->load('product.images');
 
         return response()->json([
             'data' => [
@@ -31,10 +31,13 @@ class ReviewsController extends Controller
                     'title' => $r->title,
                     'body' => $r->body,
                     'status' => $r->status->value,
-                    'publicName' => $r->public_name,
+                    'publicName' => $r->author_name,
                     'reply' => $r->reply,
                     'replyAt' => $r->reply_at?->toISOString(),
                     'createdAt' => $r->created_at->toISOString(),
+                    'productName' => $r->product?->name,
+                    'productSlug' => $r->product?->slug,
+                    'image' => $r->product?->images->sortBy('sort_order')->first()?->src,
                 ])->all(),
             ],
         ]);

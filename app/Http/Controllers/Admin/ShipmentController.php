@@ -37,6 +37,20 @@ class ShipmentController extends Controller
         ]]);
     }
 
+    /** Gerar/reimprimir o PDF da etiqueta SuperFrete de uma remessa. */
+    public function label(string $id, Request $request): JsonResponse
+    {
+        AdminAbility::check($request->user(), PermissionModule::Shipping, PermissionAction::Edit);
+
+        $shipment = ShipmentService::reprintLabel($id, $request->user());
+
+        return response()->json(['data' => [
+            'id' => $shipment->id,
+            'labelUrl' => $shipment->label_url,
+            'trackingCode' => $shipment->tracking_code,
+        ]]);
+    }
+
     /** Atualizar dados de rastreamento de uma remessa. */
     public function update(string $id, Request $request): JsonResponse
     {

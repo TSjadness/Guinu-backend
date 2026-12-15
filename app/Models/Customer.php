@@ -71,6 +71,11 @@ class Customer extends Authenticatable
         return $this->hasMany(Review::class);
     }
 
+    public function returnRequests(): HasMany
+    {
+        return $this->hasMany(ReturnRequest::class);
+    }
+
     public function favoriteProducts(): BelongsToMany
     {
         return $this->belongsToMany(Product::class, 'customer_favorites');

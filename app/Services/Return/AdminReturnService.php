@@ -14,6 +14,7 @@ use App\Models\ReturnMessagePhoto;
 use App\Models\ReturnRequest;
 use App\Models\User;
 use App\Services\Inventory\InventoryService;
+use App\Services\Media\UploadService;
 use App\Services\Order\OrderNumberService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class AdminReturnService
 {
     public static function listReturns(array $filters = []): Collection
     {
-        $q = ReturnRequest::with(['items', 'photos', 'history'])
+        $q = ReturnRequest::with(['items', 'photos', 'history', 'order:id,customer_name', 'messages.photos'])
             ->orderByDesc('created_at');
 
         if (! empty($filters['status'])) {
@@ -43,7 +44,7 @@ class AdminReturnService
         $return = ReturnRequest::with([
             'items',
             'photos',
-            'messages',
+            'messages.photos',
             'history',
             'order.items',
         ])->find($id);
@@ -256,6 +257,7 @@ class AdminReturnService
                 'ship_state' => $sourceOrder->ship_state,
                 'shipping_method' => $sourceOrder->shipping_method,
                 'shipping_deadline_days' => $sourceOrder->shipping_deadline_days,
+                'idempotency_key' => 'exchange:'.$return->id,
                 'subtotal_cents' => 0,
                 'discount_cents' => 0,
                 'payment_discount_cents' => 0,
@@ -367,8 +369,9 @@ class AdminReturnService
             if ($contents === false) {
                 continue;
             }
-            $filename = Str::uuid().'.'.$ext;
-            Storage::disk('public')->put("{$dir}/{$filename}", $contents);
+            $encoded = UploadService::encodeWebp($contents, $ext);
+            $filename = Str::uuid().'.'.$encoded['ext'];
+            Storage::disk('public')->put("{$dir}/{$filename}", $encoded['data']);
             $urls[] = Storage::disk('public')->url("{$dir}/{$filename}");
         }
 

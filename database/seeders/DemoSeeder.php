@@ -29,6 +29,7 @@ use App\Models\Review;
 use App\Models\Shipment;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class DemoSeeder extends Seeder
@@ -39,13 +40,13 @@ class DemoSeeder extends Seeder
     public function run(): void
     {
         $this->seedStaffUser();
-        $customer = $this->seedDemoCustomer();
-        $this->seedProducts();
-        $this->seedCoupons();
-        $deliveredOrder = $this->seedOrders($customer);
-        $this->seedReviews($customer, $deliveredOrder);
-        $this->seedNewsletterSubscribers();
-        $this->seedBanners();
+        // $customer = $this->seedDemoCustomer();
+        // $this->seedProducts();
+        // $this->seedCoupons();
+        // $deliveredOrder = $this->seedOrders($customer);
+        // $this->seedReviews($customer, $deliveredOrder);
+        // $this->seedNewsletterSubscribers();
+        // $this->seedBanners();
     }
 
     private function seedStaffUser(): void
@@ -83,7 +84,7 @@ class DemoSeeder extends Seeder
                 'type' => 'consumer',
                 'name' => 'João Silva Demo',
                 'password' => Hash::make('password'),
-                'cpf' => '12345678901',
+                'cpf' => '52998224725',
                 'phone' => '11987654321',
                 'birth_date' => '1990-05-15',
                 'status' => 'active',
@@ -706,6 +707,17 @@ class DemoSeeder extends Seeder
                 $deliveredOrder = $order;
             }
         }
+
+        // Sincroniza o contador de número de pedido com os pedidos demo criados,
+        // para o próximo checkout real não colidir com a unique `orders.number`.
+        $maxNumber = (int) (DB::table('orders')
+            ->where('number', 'like', 'GN-%')
+            ->selectRaw('MAX(CAST(SUBSTRING(number, 4) AS UNSIGNED)) as max_num')
+            ->value('max_num') ?? 0);
+        DB::table('counters')->updateOrInsert(
+            ['id' => 'order'],
+            ['value' => $maxNumber, 'updated_at' => now()],
+        );
 
         return $deliveredOrder;
     }
