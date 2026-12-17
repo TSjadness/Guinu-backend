@@ -62,15 +62,17 @@ class MercadoPagoWebhookController extends Controller
      * manifesto `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` → HMAC-SHA256
      * com o webhook secret, comparado (timing-safe) ao `v1` do header x-signature.
      *
-     * Sem webhook secret configurado, a validação é pulada (ambiente sem o
-     * recurso); em produção o secret deve estar sempre definido.
+     * Sem webhook secret configurado, a validação é pulada apenas fora de
+     * produção; em produção, ausência de secret rejeita a requisição (401).
      */
     private static function verifySignature(Request $request, string $dataId): bool
     {
         $secret = config('services.mercadopago.webhook_secret');
 
         if (empty($secret)) {
-            return true;
+            // Fail-closed em produção: sem secret, não há como validar a origem.
+            // Fora de produção (dev/sandbox) libera para facilitar testes locais.
+            return ! app()->isProduction();
         }
 
         $signature = $request->header('x-signature', '');

@@ -14,7 +14,30 @@ class Payment extends Model
 {
     use HasFactory, HasUuids;
 
-    protected $guarded = [];
+    /**
+     * Allowlist de atribuições em massa. Colunas financeiras e de estado
+     * (order_id, amount_cents, fee_cents, refunded_cents, status, approved_at,
+     * refunded_at, gateway_id) ficam de fora: pagamento é 100% gerenciado pelo
+     * servidor/gateway via forceCreate/forceFill (PaymentService, listeners),
+     * nunca a partir de input do cliente.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'method',
+        'installments',
+        'card_brand',
+        'card_last4',
+        'card_holder_name',
+        'pix_code',
+        'pix_expires_at',
+        'boleto_digitable_line',
+        'boleto_barcode',
+        'boleto_due_at',
+        'refusal_reason',
+        'idempotency_key',
+        'gateway_payload',
+    ];
 
     protected $primaryKey = 'id';
 

@@ -95,6 +95,17 @@ class MercadoPagoPaymentTest extends TestCase
         )->assertStatus(401);
     }
 
+    public function test_webhook_fails_closed_in_production_without_secret(): void
+    {
+        $this->app['env'] = 'production';
+        config(['app.env' => 'production', 'services.mercadopago.webhook_secret' => null]);
+
+        $this->postJson('/api/v1/webhooks/mercadopago',
+            ['type' => 'order', 'data' => ['id' => 'ORDTEST1']],
+            ['x-request-id' => 'req-1'],
+        )->assertStatus(401);
+    }
+
     private function makeVariant(int $priceCents = 9900): ProductVariant
     {
         $category = Category::factory()->create(['status' => 'active']);

@@ -27,7 +27,8 @@ class PaymentService
      */
     public static function create(Order $order, string $method, int $installments): Payment
     {
-        $payment = Payment::create([
+        // forceCreate: order_id/status/amount_cents/fee_cents ficam fora do $fillable.
+        $payment = Payment::forceCreate([
             'order_id' => $order->id,
             'method' => $method,
             'status' => PaymentStatus::Pending->value,
@@ -129,7 +130,8 @@ class PaymentService
             $attributes['card_last4'] = $pm['card']['last_four_digits'] ?? ($pm['last_four_digits'] ?? null);
         }
 
-        $payment->update($attributes);
+        // forceFill: $attributes inclui gateway_id (fora do $fillable de Payment).
+        $payment->forceFill($attributes)->save();
 
         $fresh = $payment->fresh();
 
@@ -217,7 +219,8 @@ class PaymentService
     private static function recordStatus(Payment $payment, PaymentStatus $to): void
     {
         $from = $payment->status;
-        $payment->update(['status' => $to->value]);
+        // forceFill: status fica fora do $fillable de Payment.
+        $payment->forceFill(['status' => $to->value])->save();
 
         PaymentStatusHistory::create([
             'payment_id' => $payment->id,

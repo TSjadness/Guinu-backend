@@ -18,7 +18,9 @@ class RegisterController extends Controller
         $data = $request->validated();
 
         [$customer, $token, $expiresAt] = DB::transaction(function () use ($data) {
-            $customer = Customer::create([
+            // forceCreate: type/status/stats_* ficam fora do $fillable de Customer
+            // (proteção mass-assignment). Valores definidos pelo servidor, não pelo cliente.
+            $customer = Customer::forceCreate([
                 'type' => 'consumer',
                 'name' => $data['name'],
                 'email' => $data['email'],

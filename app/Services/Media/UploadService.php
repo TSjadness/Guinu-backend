@@ -11,6 +11,14 @@ class UploadService
 {
     private const MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+    /**
+     * Teto de pixels (largura × altura) antes de decodificar a imagem.
+     * Imagem pequena em bytes mas enorme em dimensões (decompression bomb)
+     * esgota a memória ao ser decodificada pelo GD. 25 MP (~6000×4167)
+     * cobre qualquer foto de produto legítima.
+     */
+    private const MAX_PIXELS = 25_000_000;
+
     private const ALLOWED_MIMES = [
         'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif',
     ];
@@ -125,6 +133,14 @@ class UploadService
     {
         if (! function_exists('imagewebp')) {
             return null;
+        }
+
+        // Rejeita antes de decodificar: lê só o cabeçalho (barato) e aborta se a
+        // imagem exceder o teto de pixels, neutralizando decompression bombs.
+        $dimensions = @getimagesizefromstring($binary);
+
+        if ($dimensions !== false && ($dimensions[0] * $dimensions[1]) > self::MAX_PIXELS) {
+            throw new \InvalidArgumentException('Imagem com dimensões acima do permitido.');
         }
 
         try {

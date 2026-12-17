@@ -164,7 +164,9 @@ class OrderService
             $number = OrderNumberService::generate();
 
             // Create Order
-            $order = Order::create([
+            // forceCreate: colunas financeiras/ownership (customer_id, *_cents, status,
+            // number, idempotency_key) ficam fora do $fillable. Valores calculados pelo servidor.
+            $order = Order::forceCreate([
                 'number' => $number,
                 'channel' => 'retail',
                 'status' => OrderStatus::AwaitingPayment->value,
@@ -329,11 +331,11 @@ class OrderService
 
             $fromStatus = $order->status->label();
 
-            $order->update([
+            $order->forceFill([
                 'status' => OrderStatus::Canceled->value,
                 'canceled_at' => now(),
                 'cancel_reason' => $reason,
-            ]);
+            ])->save();
 
             OrderTimelineEntry::create([
                 'order_id' => $order->id,

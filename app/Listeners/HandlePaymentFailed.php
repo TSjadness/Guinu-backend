@@ -25,10 +25,11 @@ class HandlePaymentFailed
             default => PaymentStatus::Canceled,
         };
 
-        $payment->update([
+        // forceFill: status fica fora do $fillable de Payment.
+        $payment->forceFill([
             'status' => $newStatus->value,
             'refusal_reason' => $event->reason ?: null,
-        ]);
+        ])->save();
 
         PaymentStatusHistory::create([
             'payment_id' => $payment->id,

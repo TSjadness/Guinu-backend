@@ -27,8 +27,13 @@ class OrderReceiptController extends Controller
 
         $user = Auth::guard('sanctum')->user();
 
-        if ($user instanceof Customer && $order->customer_id && $order->customer_id !== $user->id) {
-            abort(403, 'Acesso negado.');
+        // Pedido vinculado a uma conta só é visível ao próprio cliente autenticado.
+        // Pedido de convidado (customer_id null) permanece acessível pelo UUID —
+        // é a confirmação pós-checkout, antes de existir sessão.
+        if ($order->customer_id !== null) {
+            if (! $user instanceof Customer || $order->customer_id !== $user->id) {
+                abort(403, 'Acesso negado.');
+            }
         }
 
         $items = $order->items->map(fn ($item) => [

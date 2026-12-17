@@ -17,7 +17,43 @@ class Order extends Model
 {
     use HasFactory, HasUuids;
 
-    protected $guarded = [];
+    /**
+     * Allowlist de atribuições em massa. Colunas financeiras e de integridade
+     * (customer_id, number, idempotency_key, *_cents, status, is_test, paid_at)
+     * ficam de fora: são calculadas pelo servidor e gravadas só por caminhos
+     * confiáveis via forceCreate/forceFill (OrderService, AdminOrderService,
+     * ShipmentService, listeners de pagamento), nunca a partir de input do cliente.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'channel',
+        'customer_name',
+        'customer_email',
+        'customer_cpf',
+        'customer_cnpj',
+        'customer_phone',
+        'ship_recipient',
+        'ship_zip_code',
+        'ship_street',
+        'ship_number',
+        'ship_complement',
+        'ship_district',
+        'ship_city',
+        'ship_state',
+        'coupon_code',
+        'shipping_method',
+        'shipping_deadline_days',
+        'payment_method',
+        'installments',
+        'tracking_code',
+        'internal_notes',
+        'cancel_reason',
+        'is_exchange_replacement',
+        'shipped_at',
+        'delivered_at',
+        'canceled_at',
+    ];
 
     protected $primaryKey = 'id';
 

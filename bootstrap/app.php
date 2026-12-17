@@ -2,6 +2,7 @@
 
 use App\Exceptions\DomainException;
 use App\Http\Middleware\RequireAdminRole;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +22,24 @@ return Application::configure(basePath: dirname(__DIR__))
         // (SANCTUM_STATEFUL_DOMAINS) recebem sessão + CSRF; demais seguem por
         // token Bearer, sem CSRF (retrocompatível com os clientes de token).
         $middleware->statefulApi();
+
+        // Cabeçalhos de segurança em toda resposta (nosniff, anti-clickjacking, HSTS).
+        $middleware->append(SecurityHeaders::class);
+
+        // Proxies confiáveis (B3): atrás de LB/CDN, define quais origens podem
+        // ditar X-Forwarded-*. Vazio = nenhum proxy confiável (padrão seguro).
+        // Em produção, TRUSTED_PROXIES recebe os IPs/CIDRs do LB ou "*" se a
+        // borda garante os cabeçalhos. X-Forwarded-Prefix fica fora da allowlist.
+        $trustedProxies = env('TRUSTED_PROXIES');
+        if (! empty($trustedProxies)) {
+            $middleware->trustProxies(
+                at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', $trustedProxies)),
+                headers: Request::HEADER_X_FORWARDED_FOR
+                    | Request::HEADER_X_FORWARDED_HOST
+                    | Request::HEADER_X_FORWARDED_PORT
+                    | Request::HEADER_X_FORWARDED_PROTO,
+            );
+        }
 
         $middleware->alias([
             'admin.role' => RequireAdminRole::class,

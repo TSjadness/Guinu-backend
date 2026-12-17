@@ -239,7 +239,8 @@ class AdminReturnService
             $sourceOrder = $return->order;
             $returnItemMap = $return->items->keyBy('order_item_id');
 
-            $replacement = Order::create([
+            // forceCreate: status/customer_id/number ficam fora do $fillable de Order.
+            $replacement = Order::forceCreate([
                 'number' => OrderNumberService::generate(),
                 'channel' => $sourceOrder->channel,
                 'status' => OrderStatus::PaymentApproved->value,

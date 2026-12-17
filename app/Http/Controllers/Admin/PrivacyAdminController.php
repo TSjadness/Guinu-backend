@@ -102,7 +102,9 @@ class PrivacyAdminController extends Controller
             Address::where('customer_id', $customer->id)->delete();
             $customer->tokens()->delete();
 
-            $customer->update([
+            // forceFill: status/anonymized_at ficam fora do $fillable de Customer
+            // (proteção mass-assignment). Ação administrativa LGPD gated por AdminAbility.
+            $customer->forceFill([
                 'name' => self::ANONYMOUS_NAME,
                 'email' => $anonEmail,
                 'cpf' => null,
@@ -113,7 +115,7 @@ class PrivacyAdminController extends Controller
                 'status' => 'inactive',
                 'data_deletion_reason' => null,
                 'anonymized_at' => now(),
-            ]);
+            ])->save();
         });
 
         return response()->noContent();

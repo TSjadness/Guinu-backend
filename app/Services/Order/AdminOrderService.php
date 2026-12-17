@@ -174,7 +174,8 @@ class AdminOrderService
                 $updates['delivered_at'] = now();
             }
 
-            $order->update($updates);
+            // forceFill: $updates inclui status (fora do $fillable de Order).
+            $order->forceFill($updates)->save();
 
             OrderTimelineEntry::create([
                 'order_id' => $order->id,
@@ -210,7 +211,8 @@ class AdminOrderService
             throw DomainException::businessRule('O pagamento já foi processado.');
         }
 
-        $payment->update(['status' => PaymentStatus::Approved->value, 'approved_at' => now()]);
+        // forceFill: status/approved_at ficam fora do $fillable de Payment.
+        $payment->forceFill(['status' => PaymentStatus::Approved->value, 'approved_at' => now()])->save();
 
         event(new PaymentApproved($payment));
 

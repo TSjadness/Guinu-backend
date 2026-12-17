@@ -155,10 +155,12 @@ Route::post('/orders/{id}/cancel', OrderCancelController::class)->middleware('th
 Route::post('/orders/{id}/payment-simulation', PaymentSimulationController::class);
 
 // Checkout — public
-Route::get('/checkout/email-has-account', EmailHasAccountController::class)->middleware('throttle:30,1');
+// Throttle agressivo: endpoint confirma se um e-mail tem conta (oráculo de
+// enumeração por design). Mantido para UX do checkout, limitado para dificultar varredura.
+Route::get('/checkout/email-has-account', EmailHasAccountController::class)->middleware('throttle:10,1');
 
-// Auth — authenticated
-Route::middleware('auth:sanctum')->group(function (): void {
+// Auth — authenticated (throttle por usuário/IP além da autenticação)
+Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function (): void {
     Route::post('/auth/logout', LogoutController::class);
     Route::get('/auth/me', MeController::class);
 
@@ -170,7 +172,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::put('/password', PasswordController::class);
         Route::patch('/preferences', PreferencesController::class);
 
-        Route::get('/export', ExportController::class);
+        Route::get('/export', ExportController::class)->middleware('throttle:10,1');
         Route::post('/data-deletion', [DataDeletionController::class, 'store']);
         Route::delete('/data-deletion', [DataDeletionController::class, 'destroy']);
 
@@ -214,7 +216,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 });
 
 // Admin panel — requires auth + admin/staff role
-Route::middleware(['auth:sanctum', 'admin.role'])->prefix('admin')->group(function (): void {
+Route::middleware(['auth:sanctum', 'admin.role', 'throttle:240,1'])->prefix('admin')->group(function (): void {
     // Nav counts (no specific permission)
     Route::get('/nav-counts', NavCountsController::class);
 

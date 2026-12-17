@@ -21,7 +21,31 @@ class Customer extends Authenticatable
     /** @use HasFactory<CustomerFactory> */
     use HasApiTokens, HasFactory, HasUuids, Notifiable;
 
-    protected $guarded = [];
+    /**
+     * Allowlist de atribuições em massa. Colunas de integridade/escalonamento
+     * (type, status, is_demo, stats_*, anonymized_at) ficam de fora: só são gravadas
+     * por caminhos de sistema/admin confiáveis via forceCreate/forceFill ou atribuição
+     * direta (registro, AdminCustomerService, PrivacyAdminController, OrderService),
+     * nunca a partir de input do próprio cliente.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'avatar',
+        'cpf',
+        'phone',
+        'birth_date',
+        'marketing_opt_in',
+        'notes',
+        'terms_accepted_at',
+        'data_deletion_requested_at',
+        'data_deletion_reason',
+        'last_login_at',
+        'email_verified_at',
+    ];
 
     protected $primaryKey = 'id';
 

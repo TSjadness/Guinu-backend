@@ -62,10 +62,10 @@ class ShipmentService
                 ]);
             }
 
-            $order->update([
+            $order->forceFill([
                 'status' => OrderStatus::Shipped->value,
                 'shipped_at' => now(),
-            ]);
+            ])->save();
 
             OrderTimelineEntry::create([
                 'order_id' => $order->id,
@@ -145,11 +145,11 @@ class ShipmentService
                 $shipment = Shipment::create(['order_id' => $order->id] + $attributes);
             }
 
-            $order->update([
+            $order->forceFill([
                 'status' => OrderStatus::Shipped->value,
                 'tracking_code' => $trackingCode,
                 'shipped_at' => now(),
-            ]);
+            ])->save();
 
             OrderTimelineEntry::create([
                 'order_id' => $order->id,
@@ -354,11 +354,11 @@ class ShipmentService
                     Shipment::create(['order_id' => $order->id] + $attributes);
                 }
 
-                $order->update([
+                $order->forceFill([
                     'status' => OrderStatus::Shipped->value,
                     'tracking_code' => $tracking,
                     'shipped_at' => now(),
-                ]);
+                ])->save();
 
                 OrderTimelineEntry::create([
                     'order_id' => $order->id,
@@ -486,10 +486,10 @@ class ShipmentService
             if ($step === 'delivered' && $shipment->order) {
                 $order = $shipment->order;
                 if ($order->status === OrderStatus::Shipped) {
-                    $order->update([
+                    $order->forceFill([
                         'status' => OrderStatus::Delivered->value,
                         'delivered_at' => now(),
-                    ]);
+                    ])->save();
 
                     OrderTimelineEntry::create([
                         'order_id' => $order->id,

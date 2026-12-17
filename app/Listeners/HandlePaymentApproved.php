@@ -43,10 +43,11 @@ class HandlePaymentApproved
             OrderService::applySaleStats($order, +1);
 
             // Update payment
-            $payment->update([
+            // forceFill: status/approved_at ficam fora do $fillable de Payment.
+            $payment->forceFill([
                 'status' => PaymentStatus::Approved->value,
                 'approved_at' => now(),
-            ]);
+            ])->save();
 
             PaymentStatusHistory::create([
                 'payment_id' => $payment->id,
@@ -55,10 +56,11 @@ class HandlePaymentApproved
             ]);
 
             // Update order
-            $order->update([
+            // forceFill: status/paid_at ficam fora do $fillable de Order.
+            $order->forceFill([
                 'status' => OrderStatus::PaymentApproved->value,
                 'paid_at' => now(),
-            ]);
+            ])->save();
 
             OrderTimelineEntry::create([
                 'order_id' => $order->id,

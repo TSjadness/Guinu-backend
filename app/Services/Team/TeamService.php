@@ -45,7 +45,9 @@ class TeamService
             throw DomainException::validation('Marque ao menos um módulo para o funcionário.', ['permissions' => 'Marque ao menos um módulo.']);
         }
 
-        $user = User::create([
+        // forceCreate: role/status/permissions ficam fora do $fillable de User
+        // (proteção contra mass-assignment). Caminho admin confiável, valores já sanitizados.
+        $user = User::forceCreate([
             'id' => (string) Str::uuid(),
             'name' => $data['name'],
             'email' => $email,
@@ -91,12 +93,13 @@ class TeamService
             throw DomainException::conflict('Este e-mail já está em uso.');
         }
 
-        $user->update([
+        // forceFill: role/permissions estão fora do $fillable (proteção mass-assignment).
+        $user->forceFill([
             'name' => $data['name'] ?? $user->name,
             'email' => $email,
             'role' => $role,
             'permissions' => $permissions,
-        ]);
+        ])->save();
 
         return $user->fresh();
     }
@@ -120,7 +123,8 @@ class TeamService
             }
         }
 
-        $user->update(['status' => $status]);
+        // forceFill: status está fora do $fillable (proteção mass-assignment).
+        $user->forceFill(['status' => $status])->save();
 
         return $user->fresh();
     }

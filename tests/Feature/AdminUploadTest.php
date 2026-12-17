@@ -70,6 +70,19 @@ class AdminUploadTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_upload_rejects_oversized_dimensions(): void
+    {
+        Storage::fake('public');
+
+        // Largura 5001 > teto 5000 (maxWidth). Dispara a regra `dimensions` sem
+        // alocar uma imagem gigante no processo de teste.
+        $file = UploadedFile::fake()->image('bomb.png', 5001, 10);
+
+        $this->actingAs($this->admin(), 'sanctum')
+            ->postJson('/api/v1/admin/uploads', ['file' => $file])
+            ->assertUnprocessable();
+    }
+
     public function test_unauthenticated_cannot_upload(): void
     {
         $file = UploadedFile::fake()->image('product.jpg');

@@ -70,7 +70,8 @@ class AdminCustomerService
             throw DomainException::validation('Status inválido.');
         }
 
-        $customer->update(['status' => $statusEnum]);
+        // forceFill: status está fora do $fillable de Customer (proteção mass-assignment).
+        $customer->forceFill(['status' => $statusEnum])->save();
 
         return $customer->fresh();
     }
