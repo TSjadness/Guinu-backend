@@ -17,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'api/v1',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Auth SPA por cookie (Sanctum): requisições de origens stateful
+        // (SANCTUM_STATEFUL_DOMAINS) recebem sessão + CSRF; demais seguem por
+        // token Bearer, sem CSRF (retrocompatível com os clientes de token).
+        $middleware->statefulApi();
+
         $middleware->alias([
             'admin.role' => RequireAdminRole::class,
         ]);

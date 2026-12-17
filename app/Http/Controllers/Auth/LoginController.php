@@ -8,6 +8,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\CustomerAuthResource;
 use App\Models\Customer;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
 class LoginController extends Controller
@@ -26,6 +27,14 @@ class LoginController extends Controller
         }
 
         $customer->update(['last_login_at' => now()]);
+
+        // SPA por cookie: numa requisição stateful, abre a sessão (cookie HttpOnly).
+        // Auth::login já migra o id da sessão (proteção contra session fixation).
+        // Requisições por token (sem sessão) seguem só com o Bearer abaixo.
+        if ($request->hasSession()) {
+            Auth::guard('customer')->login($customer);
+        }
+
         $token = $customer->createToken('api');
 
         $customer->load('wholesaleAccount');

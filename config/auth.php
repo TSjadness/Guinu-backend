@@ -43,6 +43,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Sessão de cliente (SPA cookie): identidade separada do admin ('web').
+        // Usada pelo Sanctum para autenticar clientes via cookie HttpOnly.
+        'customer' => [
+            'driver' => 'session',
+            'provider' => 'customers',
+        ],
     ],
 
     /*
